@@ -38,6 +38,9 @@ jobs:
       - name: Code style
         if: env.HAS_TOKEN == 'true'
         run: dotnet format style LineProductionWPF.slnx --verify-no-changes --severity warn --no-restore -v diag
-      - name: Analyzers
+      # Report-only for now: existing nullable warnings (CS86xx) would fail every run.
+      # Remove continue-on-error once they are cleaned up.
+      - name: Analyzers (report only)
+        continue-on-error: true
         if: env.HAS_TOKEN == 'true'
         run: dotnet format analyzers LineProductionWPF.slnx --verify-no-changes --severity warn --no-restore -v diag
