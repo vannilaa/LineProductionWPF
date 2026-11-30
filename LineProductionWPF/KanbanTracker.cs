@@ -21,6 +21,7 @@ namespace LineProductionWPF
         public int ActualJob, ActualDay;     // board 2: scanned
         public int CountJob, CountDay;       // board 3: expected at the job's pcs/hour since it started
         public int SelisihJob, SelisihDay;   // board 4: actual - count
+        public double SelisihSecondsJob;     // board 4 chip: time the scans are worth minus working time elapsed (+ = ahead), moves every second
     }
 
     /// <summary>
@@ -176,6 +177,7 @@ namespace LineProductionWPF
                     DateTime countUntil = timing.IsComplete ? end : timing.IsCurrent ? now : start;
                     double elapsed = WorkCalendar.WorkingSeconds(start, countUntil) - PausedWorkingSeconds(start, countUntil, now);
                     job.Count = (int)Math.Min(Math.Max(0, elapsed) * job.Target / 3600.0, job.Jumlah);
+                    job.ElapsedSeconds = Math.Max(0, elapsed);
                     job.Status = StatusOf(job, n.Current, timing);
                     // Per-job table: Rencana = the original plan (always shown). Mulai / Selesai / Selisih are only shown once
                     // the job has really started: finished = real times, running = real start + estimated end (italic),
@@ -203,6 +205,13 @@ namespace LineProductionWPF
             n.ActualJob = n.Current.Discan;
             n.CountJob = n.Current.Count;
             n.SelisihJob = n.ActualJob - n.CountJob;
+            if (n.Current.Target > 0)
+            {
+                double perItem = 3600.0 / n.Current.Target;
+                // elapsed time stops counting at the job's full planned duration, like Count stops at Jumlah
+                double expected = Math.Min(n.Current.ElapsedSeconds, n.Current.Jumlah * perItem);
+                n.SelisihSecondsJob = n.ActualJob * perItem - expected;
+            }
             n.SelisihDay = n.ActualDay - n.CountDay;
             return n;
         }

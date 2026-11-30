@@ -31,6 +31,7 @@ namespace LineProductionWPF
         public int Target { get; set; }          // rate: pcs per hour (product.target_per_jam)
         public int Discan { get; set; }          // scanned on the line so far
         public int QtyPerBox { get; set; }       // pieces that make one box (product.qty_per_box), 0 = unknown
+        public double ElapsedSeconds { get; set; }   // working seconds since the job started (set by KanbanTracker)
         public int BoxesRequired { get; set; }   // boxes needed for this job's planned quantity
         public int CompletedBoxes { get; set; }  // boxes already closed in the database
         public int OpenBoxScans { get; set; }    // scans in the box that is still open

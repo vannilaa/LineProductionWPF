@@ -466,7 +466,7 @@ namespace LineProductionWPF
             txtCount.Text = n.CountJob.ToString();
             txtCountJam.Text = n.CountDay.ToString();
 
-            UpdateSelisih(n.SelisihJob, _current?.Target ?? 0);
+            UpdateSelisih(n.SelisihJob, n.SelisihSecondsJob, _current?.Target ?? 0);
             UpdateScanCounters();
 
             // the table: re-bind when the jobs list changed, otherwise only refresh the numbers
@@ -773,14 +773,14 @@ namespace LineProductionWPF
         // items behind turns the Selisih card fully red. Median rather than average: a few 480-pcs boxes pull the average to ~28.
         private const int SelisihRedAtItems = 12;
 
-        private void UpdateSelisih(int selisih, int targetPerJam)
+        private void UpdateSelisih(int selisih, double selisihSeconds, int targetPerJam)
         {
             txtSelisih.Text = selisih.ToString();
 
-            // DIFFERENCE = how far the job is ahead (+) or behind (-) in time: items x seconds per item at this job's rate.
-            // Once the job is complete Count is frozen, so this shows the final result.
+            // DIFFERENCE = how far the job is ahead (+) or behind (-) in time: what the scans are worth at this job's rate
+            // minus the working time elapsed, so it ticks every second. Frozen once the job is complete.
             txtSelisihCaption.Text = "DIFFERENCE";
-            txtSelisihJam.Text = targetPerJam > 0 ? FormatMmSs(selisih * 3600.0 / targetPerJam) : "-";
+            txtSelisihJam.Text = targetPerJam > 0 ? FormatMmSs(selisihSeconds) : "-";
 
             Color color;
             if (selisih > 0)

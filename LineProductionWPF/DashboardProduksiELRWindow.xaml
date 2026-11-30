@@ -442,7 +442,7 @@
 
                         <TextBlock Grid.Row="0" Text="SCAN BARCODE/QR"/>
 
-                        <TextBox x:Name="txtScan" Grid.Row="1" Height="24" Margin="0,5"
+                        <TextBox x:Name="txtScan" Grid.Row="1" Height="24" Margin="0,5,0,0"
                              PreviewKeyDown="txtScan_KeyDown"
                              LostKeyboardFocus="txtScan_LostKeyboardFocus"/>
 
@@ -459,11 +459,9 @@
                             </StackPanel>
                         </Border>
 
-                        <TextBlock Grid.Row="3" Text="SCAN BOX" Margin="0,4,0,0"/>
-
-                        <!-- items scanned in the open box / items per box -->
-                        <Border Grid.Row="4" Background="#EEF4FA" Padding="8,4" Margin="0,5,0,0">
-                            <StackPanel Orientation="Horizontal">
+                        <!-- items scanned in the open box / items per box (left, right under the scan box) -->
+                        <Border Grid.Row="4" Background="#EEF4FA" Padding="8,2" Margin="0,1,0,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                 <TextBlock x:Name="txtScanned" Text="0" FontSize="24" FontWeight="Bold" Foreground="#2F6FE4"/>
                                 <TextBlock Text=" / " FontSize="24" FontWeight="Bold" Foreground="#6B7280"/>
                                 <TextBlock x:Name="txtPerBox" Text="0" FontSize="24" FontWeight="Bold" Foreground="#4B5563"/>
@@ -488,8 +486,8 @@
                         </ListBox>
 
                         <!-- boxes closed today / boxes needed for the whole day -->
-                        <Border Grid.Row="7" Background="#EEF4FA" Padding="8,4" Margin="0,8,0,0">
-                            <StackPanel Orientation="Horizontal">
+                        <Border Grid.Row="7" Background="#EEF4FA" Padding="8,2" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <TextBlock x:Name="txtBoxesDone" Text="0" FontSize="24" FontWeight="Bold" Foreground="#2F6FE4"/>
                                 <TextBlock Text=" / " FontSize="24" FontWeight="Bold" Foreground="#6B7280"/>
                                 <TextBlock x:Name="txtBoxesDay" Text="0" FontSize="24" FontWeight="Bold" Foreground="#4B5563"/>
