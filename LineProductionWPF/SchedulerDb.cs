@@ -76,7 +76,6 @@ namespace LineProductionWPF
             ? PlannedStart.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " - " +
               PlannedEnd.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
             : "";
-        public string RencanaNote => RencanaText.Length == 0 ? "" : "(rencana asli)";
         public string DiffKind => !DiffMinutes.HasValue ? "" : DiffMinutes.Value < 0 ? "Early" : DiffMinutes.Value > 0 ? "Late" : "OnTime";
         public string DiffText
         {
