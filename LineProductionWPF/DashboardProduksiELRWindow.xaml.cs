@@ -626,7 +626,7 @@ namespace LineProductionWPF
             {
                 txtStatus.Text = "Menyimpan scan...";
                 // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
-                // (and the planned total that closes the last partial box) belongs to the whole barcode.
+                // (and the planned total that closes the last spare-part box) belongs to the whole barcode.
                 string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
                 ScanResult result = await Task.Run(() => manual
                     ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
@@ -731,7 +731,7 @@ namespace LineProductionWPF
                         PosisiPart = p.Job.PosisiPart,
                         // same qty as printed on the label: the last box of the scan may be a leftover box
                         Qty = closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        IsPartial = closedSerial == result.BoxSerial && result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox,
+                        IsSparePart = closedSerial == result.BoxSerial && result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox,
                         JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                         LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
                         CheckerName = checkerOnDuty,
