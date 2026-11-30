@@ -983,7 +983,7 @@ namespace LineProductionWPF
                     {
                         cmd.Parameters.AddWithValue("@id", stickerId);
                         cmd.Parameters.AddWithValue("@box", boxId);
-                        cmd.Parameters.AddWithValue("@user", Environment.UserName);
+                        cmd.Parameters.AddWithValue("@user", ScanUser(checkerName));
                         cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
                         scansInBox = Convert.ToInt32(cmd.ExecuteScalar());
                     }
@@ -1046,6 +1046,13 @@ namespace LineProductionWPF
             {
                 return Reject(ScanOutcome.Busy, "Sistem sedang sibuk. Scan ulang item ini.");
             }
+        }
+
+        /// <summary>sticker_scan.windows_user = the Checker on duty (Settings); the Windows user when no Checker is set (column is NOT NULL).</summary>
+        private static string ScanUser(string? checkerName)
+        {
+            string name = string.IsNullOrWhiteSpace(checkerName) ? Environment.UserName : checkerName.Trim();
+            return name.Length > 100 ? name.Substring(0, 100) : name;
         }
 
         private static ScanResult Reject(ScanOutcome outcome, string message) =>
@@ -1213,7 +1220,7 @@ namespace LineProductionWPF
                 {
                     cmd.Parameters.AddWithValue("@id", printStickerId);
                     cmd.Parameters.AddWithValue("@box", boxId);
-                    cmd.Parameters.AddWithValue("@user", Environment.UserName);
+                    cmd.Parameters.AddWithValue("@user", ScanUser(checkerName));
                     cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
                     cmd.ExecuteNonQuery();
                 }
