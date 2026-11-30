@@ -1094,7 +1094,7 @@ namespace LineProductionWPF
         /// piece of the whole barcode closes a spare-part box. (Same assumption as DailyScheduler, MainWindow.StickerNumberOffset.)
         /// </summary>
         public static ScanResult RecordStickerScan(DateTime tanggal, int lineProductionId, string barcode, string serial,
-            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null)
+            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null, bool isSparePart = false)
         {
             serial = (serial ?? "").Trim();
             barcode = (barcode ?? "").Trim();
@@ -1263,11 +1263,11 @@ namespace LineProductionWPF
                 if (closeBox)
                 {
                     using var cmd = Command(con, tx,
-                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @partial, " +
+                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @sparePart, " +
                         // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
                         "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                         "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
-                    cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
+                    cmd.Parameters.AddWithValue("@sparePart", sparePart);
                         cmd.Parameters.AddWithValue("@scans", scansInBox);
                     // The Checker on duty when the box closed, so Terima Box shows who is responsible even when the label
                     // never printed. A print later overwrites it with the Checker on the label, as before.
