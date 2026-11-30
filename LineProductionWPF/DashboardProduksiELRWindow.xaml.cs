@@ -67,7 +67,6 @@ namespace LineProductionWPF
         {
             Interval = TimeSpan.FromSeconds(1)
         };
-        private int ScanPerBox => _current != null && _current.QtyPerBox > 0 ? _current.QtyPerBox : 1;
         private int _scansInBox, _boxCount;
         private string _boxName = "";      // name of the box being filled (or the one that was just completed), e.g. B261119.13.9CE.001
         private bool _boxFull;             // true right after a scan completed the box (shown as "penuh")
@@ -467,7 +466,7 @@ namespace LineProductionWPF
             txtCount.Text = n.CountJob.ToString();
             txtCountJam.Text = n.CountDay.ToString();
 
-            UpdateSelisih(n.SelisihJob, n.SelisihDay);
+            UpdateSelisih(n.SelisihJob, _current?.Target ?? 0);
             UpdateScanCounters();
 
             // the table: re-bind when the jobs list changed, otherwise only refresh the numbers
@@ -752,31 +751,47 @@ namespace LineProductionWPF
 
         private void UpdateScanCounters()
         {
-            txtScanPerBox.Text = "SCAN per BOX: " + _scansInBox + " / " + ScanPerBox + "\n" +
-                                 "Box: " + (string.IsNullOrEmpty(_boxName) ? "-" : _boxName + (_boxFull ? "\n(penuh)" : ""));
-            txtPerBox.Text = (_current?.BoxesRequired ?? 0).ToString();
+            // SCAN BOX: items in the open box / items per box (a box that just closed shows full, e.g. 10 / 10)
+            int perBox = _current != null && _current.QtyPerBox > 0 ? _current.QtyPerBox : 0;
+            txtScanned.Text = (_boxFull ? perBox : _scansInBox).ToString();
+            txtPerBox.Text = perBox.ToString();
+            txtScanPerBox.Text = "Box: " + (string.IsNullOrEmpty(_boxName) ? "-" : _boxName + (_boxFull ? " (penuh)" : ""));
 
-            txtScanned.Text = _boxCount.ToString();
+            // Boxes of the whole day. Boxes belong to the barcode, so a barcode used in several rows is counted once
+            // for "done"; the current barcode uses the live count from the last scan.
+            int required = 0, done = 0;
+            foreach (var group in _jobs.GroupBy(j => j.Barcode))
+            {
+                required += group.Sum(j => j.BoxesRequired);
+                done += _current != null && group.Key == _current.Barcode ? _boxCount : group.First().CompletedBoxes;
+            }
+            txtBoxesDone.Text = done.ToString();
+            txtBoxesDay.Text = required.ToString();
         }
 
-        private void UpdateSelisih(int selisih, int selisihHari)
+        // Median qty_per_box of the product master (DailyScheduler sql/006, 614 products with a box size): being this many
+        // items behind turns the Selisih card fully red. Median rather than average: a few 480-pcs boxes pull the average to ~28.
+        private const int SelisihRedAtItems = 12;
+
+        private void UpdateSelisih(int selisih, int targetPerJam)
         {
             txtSelisih.Text = selisih.ToString();
-            txtSelisihJam.Text = selisihHari.ToString();
 
-            const int tolerance = 50;   // how far behind counts as the deepest red
+            // DIFFERENCE = how far the job is ahead (+) or behind (-) in time: items x seconds per item at this job's rate.
+            // Once the job is complete Count is frozen, so this shows the final result.
+            txtSelisihCaption.Text = "DIFFERENCE";
+            txtSelisihJam.Text = targetPerJam > 0 ? FormatMmSs(selisih * 3600.0 / targetPerJam) : "-";
 
             Color color;
-            if (selisih >= 0)
-            {
-                color = (Color)ColorConverter.ConvertFromString("#22C55E");   // green: caught up
-            }
+            if (selisih > 0)
+                color = (Color)ColorConverter.ConvertFromString("#22C55E");   // green: ahead
+            else if (selisih == 0)
+                color = (Color)ColorConverter.ConvertFromString("#2563EB");   // blue: exactly on target
             else
             {
                 Color amber = (Color)ColorConverter.ConvertFromString("#F59E0B");
                 Color deepRed = (Color)ColorConverter.ConvertFromString("#DC2626");
-
-                double ratio = Math.Min(1.0, -selisih / (double)tolerance);
+                double ratio = Math.Min(1.0, -selisih / (double)SelisihRedAtItems);
                 color = Blend(amber, deepRed, ratio);
             }
 
@@ -788,6 +803,14 @@ namespace LineProductionWPF
             txtSelisih.Foreground = textBrush;
             txtSelisihJam.Foreground = textBrush;
             txtSelisihCaption.Foreground = textBrush;
+        }
+
+        // +mm:ss / -mm:ss (minutes keep growing past 59, e.g. -75:10)
+        private static string FormatMmSs(double seconds)
+        {
+            int total = (int)Math.Round(Math.Abs(seconds));
+            string sign = seconds > 0.5 ? "+" : seconds < -0.5 ? "-" : "";
+            return sign + (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
         }
 
         // Light backgrounds get black text, dark backgrounds get white text.
@@ -873,6 +896,27 @@ namespace LineProductionWPF
             if (_pickerOpen || e.NewFocus is TextBox) return;
             Dispatcher.BeginInvoke(new Action(() => txtScan.Focus()),
                                    DispatcherPriority.Background);
+        }
+
+        // Box cell of Terima Box: the text can be selected and copied (Ctrl+C). Typing there (= a scanner) goes to the scan
+        // box instead, so no scan is lost while someone was copying a serial.
+        private void BoxSerial_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = true;
+            txtScan.Focus();
+            txtScan.SelectedText = e.Text;
+            txtScan.CaretIndex = txtScan.Text.Length;
+        }
+
+        private void BoxSerial_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            if (ctrl && (e.Key == Key.C || e.Key == Key.A || e.Key == Key.Insert)) return;   // copy / select all stay here
+            if (e.Key is Key.Left or Key.Right or Key.Home or Key.End || e.Key is Key.LeftShift or Key.RightShift
+                || e.Key is Key.LeftCtrl or Key.RightCtrl) return;
+            // anything else (Enter, Esc, a scanner): back to the scan box
+            txtScan.Focus();
+            if (e.Key is Key.Escape or Key.Enter) e.Handled = true;
         }
 
         // ---------- buttons and closing ----------
@@ -1109,13 +1153,12 @@ namespace LineProductionWPF
                 return;
             }
 
-            // Prefer the newest box whose label did not print; otherwise the newest box.
-            string? latestBox = _terimaBoxRows.FirstOrDefault(r => r.IsLabelMissing)?.BoxSerial
-                                ?? (_terimaBoxRows.Count > 0 ? _terimaBoxRows[0].BoxSerial : null);
+            // The serial starts empty; Up / Down in the serial field steps through the boxes, newest first (like the scan box).
+            var recentBoxes = _terimaBoxRows.Select(r => r.BoxSerial).Where(b => !string.IsNullOrWhiteSpace(b)).ToList();
             _pickerOpen = true;
             try
             {
-                var dlg = new CetakUlangBoxWindow(_line.Id, latestBox) { Owner = this };
+                var dlg = new CetakUlangBoxWindow(_line.Id, recentBoxes) { Owner = this };
                 if (dlg.ShowDialog() == true && dlg.PrintedSerial != null)
                 {
                     string ok = BoxLabelPrinter.Describe(BoxLabelPrinter.PrintResult.Printed);

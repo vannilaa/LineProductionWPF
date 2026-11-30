@@ -907,7 +907,10 @@ namespace LineProductionWPF
                 }
 
                 bool jobComplete = totalBefore + 1 >= plannedQuantity;
-                bool closeBox = scansInBox >= qtyPerBox || jobComplete;
+                // Spare-box carry-over DISABLED for now: a partly filled box is also closed at the end of this ROW, so the
+                // next row of the same barcode starts a fresh box. To bring the carry-over back, drop "|| rowComplete".
+                bool rowComplete = rowBefore + 1 >= rowQuantity;
+                bool closeBox = scansInBox >= qtyPerBox || jobComplete || rowComplete;
                 if (closeBox)
                 {
                     using var cmd = Command(con, tx,

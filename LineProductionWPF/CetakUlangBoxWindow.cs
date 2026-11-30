@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +28,10 @@ namespace LineProductionWPF
         };
 
         private readonly int _lineId;
+
+        // Boxes of today, newest first. Up in the serial field = one box older, Down = one box newer, past the newest = empty.
+        private readonly IReadOnlyList<string> _recentBoxes;
+        private int _historyPosition;   // -1 = own text (nothing picked)
         private readonly TextBox _txtQr;
         private readonly PasswordBox _txtAuth;
         private readonly ComboBox _reason = new ComboBox { FontSize = 14, Margin = new Thickness(0, 4, 0, 10) };
@@ -71,9 +76,11 @@ namespace LineProductionWPF
         /// <summary>Set when the label printed but saving it to box_print_job failed (the dialog still returns true).</summary>
         public string? LogError { get; private set; }
 
-        public CetakUlangBoxWindow(int lineId, string? defaultBoxSerial = null)
+        public CetakUlangBoxWindow(int lineId, IReadOnlyList<string>? recentBoxes = null)
         {
             _lineId = lineId;
+            _recentBoxes = recentBoxes ?? Array.Empty<string>();
+            _historyPosition = -1;
 
             Title = "Cetak Ulang Label Box";
             Width = 460;
@@ -97,12 +104,19 @@ namespace LineProductionWPF
             root.Children.Add(new TextBlock { Text = "QR / Serial Box", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             _txtQr = new TextBox
             {
-                Text = defaultBoxSerial ?? "",
                 FontSize = 14,
                 Padding = new Thickness(6, 4, 6, 4),
                 Margin = new Thickness(0, 0, 0, 10)
             };
             root.Children.Add(_txtQr);
+            _txtQr.PreviewKeyDown += TxtQr_PreviewKeyDown;
+            root.Children.Add(new TextBlock
+            {
+                Text = "\u2191 / \u2193 : pilih box hari ini (mulai dari yang terbaru)",
+                FontSize = 11,
+                Foreground = Brushes.DimGray,
+                Margin = new Thickness(0, -6, 0, 10)
+            });
 
             // Kode Otorisasi (masked)
             root.Children.Add(new TextBlock { Text = "Kode Otorisasi", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
@@ -176,6 +190,27 @@ namespace LineProductionWPF
                 if (string.IsNullOrWhiteSpace(_txtQr.Text)) _txtQr.Focus();
                 else _txtAuth.Focus();
             };
+        }
+
+        private void TxtQr_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Up)
+            {
+                if (_historyPosition < _recentBoxes.Count - 1) ShowHistory(_historyPosition + 1);
+                e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.Down)
+            {
+                if (_historyPosition >= 0) ShowHistory(_historyPosition - 1);
+                e.Handled = true;
+            }
+        }
+
+        private void ShowHistory(int position)
+        {
+            _historyPosition = position;
+            _txtQr.Text = position >= 0 ? _recentBoxes[position] : "";
+            _txtQr.CaretIndex = _txtQr.Text.Length;
         }
 
         /// <summary>Looks up whether the typed box ever printed; a never-printed box hides the reason.</summary>
