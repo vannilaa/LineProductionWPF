@@ -32,7 +32,7 @@ namespace LineProductionWPF
 
         // ---- ESP (serial / COM) ----
         public string EspPort { get; set; } = "";
-        public int EspBaud { get; set; } = 9600;
+        public int EspBaud { get; set; } = 115200;
         /// <summary>0 = none, 1 = Newline, 2 = Carriage return, 3 = Both NL &amp; CR (same order as the serial monitor).</summary>
         public int EspLineEnding { get; set; } = 0;
         /// <summary>Connect to <see cref="EspPort"/> when the app starts.</summary>
