@@ -632,7 +632,7 @@ namespace LineProductionWPF
                     ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty)
                     : SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty));
+                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart));
 
                 if (!result.Saved)
                 {
@@ -731,7 +731,7 @@ namespace LineProductionWPF
                         PosisiPart = p.Job.PosisiPart,
                         // same qty as printed on the label: the last box of the scan may be a leftover box
                         Qty = closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        IsSparePart = closedSerial == result.BoxSerial && result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox,
+                        IsSparePart = closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)),
                         JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                         LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
                         CheckerName = checkerOnDuty,
