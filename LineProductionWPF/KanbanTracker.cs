@@ -69,7 +69,7 @@ namespace LineProductionWPF
                 var all = JsonSerializer.Deserialize<Dictionary<string, List<PauseSpan>>>(File.ReadAllText(StatePath));
                 if (all != null && all.TryGetValue(_key, out var saved)) _pauses.AddRange(saved);
             }
-            catch { /* unreadable state file: start the day without pauses */ }
+            catch (Exception ex) { AppLog.Error("KanbanTracker.Load", ex); }   // unreadable state file: start the day without pauses
         }
 
         /// <summary>Pause the count (pcs/hour x working time). Scans are still saved; only the expected count stops.</summary>
@@ -108,7 +108,7 @@ namespace LineProductionWPF
                 Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
                 File.WriteAllText(StatePath, JsonSerializer.Serialize(all));
             }
-            catch { /* the board still works without the file */ }
+            catch (Exception ex) { AppLog.Error("KanbanTracker.Save", ex); }   // the board still works without the file
         }
 
         /// <summary>Working seconds between from and to during which the counter was paused.</summary>

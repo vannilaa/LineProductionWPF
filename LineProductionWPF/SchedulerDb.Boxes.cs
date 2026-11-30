@@ -1,0 +1,215 @@
+using Microsoft.Data.SqlClient;
+
+namespace LineProductionWPF
+{
+    public static partial class SchedulerDb
+    {
+        public sealed record BoxLabelData(
+            string Customer,
+            string Model,
+            string JobNo,
+            string PartNumber,
+            string ProductName,
+            int QtyPerBox,
+            string BoxSerial,
+            string LineName,
+            DateTime ProdDate,
+            bool QrModelPartNumber,
+            bool SparePart);
+
+        public static BoxLabelData? LoadBoxForReprint(string boxSerial, int lineProductionId)
+        {
+            boxSerial = (boxSerial ?? "").Trim();
+            if (boxSerial.Length == 0) return null;
+
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText =
+                "SELECT TOP (1) " +
+                "  ISNULL(p.customer, N''), ISNULL(p.model, N''), ISNULL(p.job_no, N''), " +
+                "  COALESCE(p.part_number_code, p.part_number, b.barcode), ISNULL(p.product_name, N''), " +
+                "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
+                "  ISNULL(p.qr_model_part_number, 0), b.spare_part " +
+                "FROM dbo.box b " +
+                "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
+                "LEFT JOIN dbo.line_production lp ON lp.id = b.line_production_id " +
+                "WHERE b.serial = @serial AND b.line_production_id = @lp";
+            cmd.Parameters.AddWithValue("@serial", boxSerial);
+            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+
+            return new BoxLabelData(
+                Customer: r.GetString(0).Trim(),
+                Model: r.GetString(1).Trim(),
+                JobNo: r.GetString(2).Trim(),
+                PartNumber: r.GetString(3).Trim(),
+                ProductName: r.GetString(4).Trim(),
+                QtyPerBox: Convert.ToInt32(r.GetValue(5)),   // works for int / smallint / decimal columns
+                BoxSerial: r.GetString(6).Trim(),
+                LineName: r.GetString(7).Trim(),
+                ProdDate: r.GetDateTime(8),
+                QrModelPartNumber: Convert.ToBoolean(r.GetValue(9)),
+                SparePart: Convert.ToBoolean(r.GetValue(10)));
+        }
+
+        public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, int lineProductionId)
+        {
+            var list = new List<ScannedBoxRow>();
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText =
+                "SELECT b.serial, " +
+                "       COALESCE(p.part_number_code, p.part_number, b.barcode), " +
+                "       ISNULL(p.model, N''), " +
+                "       ISNULL(p.position, N''), " +
+                "       ISNULL(p.part, N''), " +
+                "       b.closed_at, " +
+                "       b.print_count, " +
+                "       ISNULL(bp.reprint_count, 0), " +
+                "       ISNULL(bp.reprint_reason, N''), " +
+                "       ISNULL(b.checker_name, N''), " +
+                // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
+                "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0), " +
+                "       b.spare_part " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
+                "FROM dbo.box b " +
+                "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
+                "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
+                "             FROM dbo.box_print_job WHERE box_id = b.id ORDER BY id DESC) bp " +
+                "WHERE b.tanggal = @tanggal AND b.line_production_id = @lp AND b.closed_at IS NOT NULL " +
+                "ORDER BY b.closed_at DESC, b.id DESC";
+            cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
+            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.CommandTimeout = 30;
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                string posisi = r.GetString(3).Trim();
+                string part = r.GetString(4).Trim();
+                string posisiPart = string.Join(" - ", new[] { posisi, part }.Where(x => !string.IsNullOrWhiteSpace(x) && x != "-"));
+                DateTime closedAt = r.GetDateTime(5);
+                int printCount = Convert.ToInt32(r.GetValue(6));
+
+                list.Add(new ScannedBoxRow
+                {
+                    BoxSerial = r.GetString(0).Trim(),
+                    PartNumber = r.GetString(1).Trim(),
+                    Model = r.GetString(2).Trim(),
+                    PosisiPart = posisiPart,
+                    JamTutupBox = closedAt.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                    PrintedInDb = printCount > 0,
+                    ReprintCount = Convert.ToInt32(r.GetValue(7)),
+                    ReprintReason = r.GetString(8).Trim(),
+                    CheckerName = r.GetString(9).Trim(),
+                    Qty = Convert.ToInt32(r.GetValue(10)),
+                    IsSparePart = Convert.ToBoolean(r.GetValue(11))
+                });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Saves one box label print (sql/010_box_print_job.sql in DailyScheduler): adds a box_print_job row and
+        /// updates the counters on dbo.box. Like print_job: the first print of a box has is_reprint = 0 and
+        /// reason/note NULL (even when it was printed from Cetak Ulang because the auto-print was skipped);
+        /// every later print is a reprint with reprint_count 1, 2, ... and needs a reason.
+        /// Call only AFTER the label really printed. Returns false when the box is not found.
+        /// </summary>
+        public static bool RecordBoxPrint(string boxSerial, int lineProductionId, string checkerName, string? printer,
+                                          string? reason, string? note)
+        {
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var tx = con.BeginTransaction();
+
+            int boxId, printCount;
+            using (var cmd = Command(con, tx,
+                "SELECT id, print_count FROM dbo.box WITH (UPDLOCK, HOLDLOCK) WHERE serial = @serial AND line_production_id = @lp"))
+            {
+                cmd.Parameters.AddWithValue("@serial", boxSerial);
+                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                using var r = cmd.ExecuteReader();
+                if (!r.Read()) return false;
+                boxId = r.GetInt32(0);
+                printCount = r.GetInt32(1);
+            }
+
+            bool isReprint = printCount > 0;
+            int jobId;
+            using (var cmd = Command(con, tx,
+                "INSERT INTO dbo.box_print_job (box_id, printer, is_reprint, reprint_count, reprint_reason, reprint_note, " +
+                "                               checker_name, windows_user, machine_name) " +
+                "OUTPUT INSERTED.id " +
+                "VALUES (@box, @printer, @isReprint, @count, @reason, @note, @checker, @user, @machine)"))
+            {
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.Parameters.AddWithValue("@printer", (object?)Trunc(printer, 256) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@isReprint", isReprint);
+                cmd.Parameters.AddWithValue("@count", printCount);   // 0 = first print, 1 = first reprint, ...
+                cmd.Parameters.AddWithValue("@reason", isReprint ? (object?)Trunc(reason ?? "-", 100) ?? DBNull.Value : DBNull.Value);
+                cmd.Parameters.AddWithValue("@note", isReprint ? (object?)Trunc(note, 500) ?? DBNull.Value : DBNull.Value);
+                cmd.Parameters.AddWithValue("@checker", Trunc(checkerName ?? "", 100) ?? "");
+                cmd.Parameters.AddWithValue("@user", Trunc(Environment.UserName, 100) ?? "");
+                cmd.Parameters.AddWithValue("@machine", Trunc(Environment.MachineName, 100) ?? "");
+                jobId = Convert.ToInt32(cmd.ExecuteScalar());
+            }
+
+            using (var cmd = Command(con, tx,
+                "UPDATE dbo.box SET print_count = print_count + 1, checker_name = @checker, " +
+                "  first_printed_at = ISNULL(first_printed_at, SYSDATETIME()), last_printed_at = SYSDATETIME(), " +
+                "  first_print_job_id = ISNULL(first_print_job_id, @job), last_print_job_id = @job " +
+                "WHERE id = @box"))
+            {
+                cmd.Parameters.AddWithValue("@checker", Trunc(checkerName ?? "", 100) ?? "");
+                cmd.Parameters.AddWithValue("@job", jobId);
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            return true;
+        }
+
+        /// <summary>dbo.box.print_count of a box of this line (0 = label never printed), or null when the box is not found.</summary>
+        public static int? GetBoxPrintCount(string boxSerial, int lineProductionId)
+        {
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = "SELECT print_count FROM dbo.box WHERE serial = @serial AND line_production_id = @lp";
+            cmd.Parameters.AddWithValue("@serial", boxSerial);
+            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            object? v = cmd.ExecuteScalar();
+            return v == null || v is DBNull ? null : Convert.ToInt32(v);
+        }
+
+        private static string? Trunc(string? value, int max) =>
+            value == null ? null : (value.Length <= max ? value : value.Substring(0, max));
+
+        public static List<string> GetBoxScans(int lineProductionId, string boxSerial)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(boxSerial)) return result;
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = new SqlCommand(
+                "SELECT ps.serial " +
+                "FROM dbo.box b " +
+                "JOIN dbo.sticker_scan ss ON ss.box_id = b.id " +
+                "JOIN dbo.print_sticker ps ON ps.id = ss.print_sticker_id " +
+                "WHERE b.line_production_id = @lp AND b.serial = @serial " +
+                "ORDER BY ss.id", con);
+            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@serial", boxSerial);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (!r.IsDBNull(0)) result.Add(r.GetString(0));
+            }
+            return result;
+        }
+    }
+}

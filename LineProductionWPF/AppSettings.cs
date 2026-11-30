@@ -74,7 +74,7 @@ namespace LineProductionWPF
                 if (File.Exists(FilePath))
                     return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
             }
-            catch { /* broken file: start with defaults */ }
+            catch (Exception ex) { AppLog.Error("AppSettings.Load", ex); }   // broken file: start with defaults
             return new AppSettings();
         }
 

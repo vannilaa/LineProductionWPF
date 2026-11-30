@@ -235,22 +235,7 @@ namespace LineProductionWPF
             UpdateClock();
 
             if (_line != null && _date != DateTime.Today)   // midnight: a new day, a new schedule
-            {
-                _date = DateTime.Today;
-                _jobsRead = false;
-                UpdateCheckerText();   // yesterday's Checker is no longer valid
-                AskChecker();
-                _jobs = new List<KanbanJob>();
-                _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
-                _terimaBoxRows.Clear();
-                _labelStatus.Clear();
-                _lastScheduleRevisionVersion = null;
-                _scheduleNoticeUntil = DateTime.MinValue;
-                _scheduleNoticeText = "";
-                _tracker.Open(_date, _line.Id);
-                UpdatePauseButton();
-                _lastRead = DateTime.MinValue;
-            }
+                ResetForNewDay();
 
             UpdateScheduleNoticeCountdown();
 
@@ -263,57 +248,22 @@ namespace LineProductionWPF
                 int versionBefore = _scanVersion;
                 try
                 {
-                    // the work calendar can be changed in DailyScheduler at any time: read it with every refresh
-                    await Task.Run(SchedulerDb.LoadWorkCalendar);
-                    var jobs = await Task.Run(() => SchedulerDb.LoadJobs(date, line.Id));
-                    // Read separately: a failure here must not stop the job list from refreshing.
-                    List<ScannedBoxRow>? completedBoxes = null;
-                    try
-                    {
-                        completedBoxes = await Task.Run(() => SchedulerDb.LoadCompletedBoxes(date, line.Id));
-                    }
-                    catch
-                    {
-                        // keep the rows already on screen; the next refresh tries again
-                    }
-                    Dictionary<(string Barcode, int Urutan, int Hour), int>? hourlyScans = null;
-                    Dictionary<string, KanbanJob>? scanProducts = null;
-                    try
-                    {
-                        hourlyScans = await Task.Run(() =>
-                        {
-                            var scans = SchedulerDb.LoadHourlyScans(date, line.Id, out var products);
-                            scanProducts = products;
-                            return scans;
-                        });
-                    }
-                    catch
-                    {
-                        // keep the per-hour actuals already on screen; the next refresh tries again
-                    }
-                    SchedulerDb.ScheduleRevision? revision = null;
-                    string? revisionReadError = null;
-                    try
-                    {
-                        revision = await Task.Run(() => SchedulerDb.LoadLatestRevision(date, line.Id));
-                    }
-                    catch (Exception ex)
-                    {
-                        revisionReadError = ex.Message;
-                    }
+                    var snap = await DashboardSnapshot.LoadAsync(date, line.Id);
+                    var jobs = snap.Jobs;
+                    var revisionReadError = snap.RevisionReadError;
 
                     if (ReferenceEquals(line, _line) && date == _date)
                     {
                         _jobs = jobs;
-                        if (hourlyScans != null) _hourlyScans = hourlyScans;
-                        if (scanProducts != null) _scanProducts = scanProducts;
+                        if (snap.HourlyScans != null) _hourlyScans = snap.HourlyScans;
+                        if (snap.ScanProducts != null) _scanProducts = snap.ScanProducts;
                         _jobsRead = true;
-                        if (completedBoxes != null)
-                            SyncTerimaBoxRows(completedBoxes);
+                        if (snap.CompletedBoxes != null)
+                            SyncTerimaBoxRows(snap.CompletedBoxes);
                         // Take box progress from this read only if no scan was saved or is waiting meanwhile,
                         // otherwise the read is older than the panel.
                         _syncBoxProgress = versionBefore == _scanVersion && !_scanBusy && _scanQueue.Count == 0;
-                        bool newRevision = revisionReadError == null && UpdateScheduleRevisionNotice(revision);
+                        bool newRevision = revisionReadError == null && UpdateScheduleRevisionNotice(snap.Revision);
                         if (!newRevision && DateTime.Now >= _scheduleNoticeUntil)
                         {
                             txtStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
@@ -337,6 +287,25 @@ namespace LineProductionWPF
             }
 
             Render();
+        }
+
+        /// <summary>Midnight: a new day, a new schedule. Clears everything that belonged to yesterday.</summary>
+        private void ResetForNewDay()
+        {
+            _date = DateTime.Today;
+            _jobsRead = false;
+            UpdateCheckerText();   // yesterday's Checker is no longer valid
+            AskChecker();
+            _jobs = new List<KanbanJob>();
+            _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
+            _terimaBoxRows.Clear();
+            _labelStatus.Clear();
+            _lastScheduleRevisionVersion = null;
+            _scheduleNoticeUntil = DateTime.MinValue;
+            _scheduleNoticeText = "";
+            _tracker.Open(_date, _line.Id);
+            UpdatePauseButton();
+            _lastRead = DateTime.MinValue;
         }
 
         private bool UpdateScheduleRevisionNotice(SchedulerDb.ScheduleRevision? revision)
@@ -458,7 +427,7 @@ namespace LineProductionWPF
                         }
                         _scanHistoryPosition = _scanHistory.Count;
                     }
-                    catch { /* keep UI responsive if DB read fails */ }
+                    catch (Exception ex) { AppLog.Error("Render: box scans", ex); }   // keep UI responsive if DB read fails
                 }
             }
             _syncBoxProgress = false;
@@ -521,287 +490,6 @@ namespace LineProductionWPF
             var logo = CustomerLogo.LoadFromBytes(SchedulerDb.GetCustomerLogo(CustomerLogo.Keys(customer)));
             imgCustomerLogo.Source = logo;
             imgCustomerLogo.Visibility = logo == null ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private void ResetScanPanel()
-        {
-            _clearListTimer.Stop();
-            txtScanned.Foreground = new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xE4));
-            _scans.Clear();
-            _allScanned.Clear();
-            _scanHistory.Clear();
-            _scanHistoryPosition = 0;
-            _scanHistoryDraft = "";
-            _scansInBox = _boxCount = 0;
-            _boxName = "";
-            _boxFull = false;
-        }
-
-        // ---------- scanning ----------
-        private void txtScan_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Up)
-            {
-                if (_scanHistory.Count == 0) return;
-                if (_scanHistoryPosition == _scanHistory.Count)
-                    _scanHistoryDraft = txtScan.Text;
-                if (_scanHistoryPosition > 0)
-                {
-                    _scanHistoryPosition--;
-                    ShowScanHistoryItem(_scanHistory[_scanHistoryPosition]);
-                }
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key == Key.Down && _scanHistoryPosition < _scanHistory.Count)
-            {
-                _scanHistoryPosition++;
-                ShowScanHistoryItem(_scanHistoryPosition == _scanHistory.Count
-                    ? _scanHistoryDraft
-                    : _scanHistory[_scanHistoryPosition]);
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key != Key.Enter) return;
-
-            string code = txtScan.Text.Trim();
-            txtScan.Clear();
-            _scanHistoryPosition = _scanHistory.Count;
-            _scanHistoryDraft = "";
-            if (code.Length > 0) ProcessScan(code);
-        }
-
-        private void ShowScanHistoryItem(string code)
-        {
-            txtScan.Text = code;
-            txtScan.CaretIndex = txtScan.Text.Length;
-        }
-
-        // Every scanned QR serial is saved against the job that was active when it was scanned.
-        // Scans are queued so they are saved in order and the panel never shows an older result after a newer one.
-        private void ProcessScan(string code)
-        {
-            code = code.Trim();
-            if (code.Length == 0 || _current == null || _line == null) return;
-
-            _scanQueue.Enqueue(new PendingScan(_line, _current, _date, code));
-            if (!_scanBusy) _ = DrainScanQueue();
-        }
-
-        private async Task DrainScanQueue()
-        {
-            _scanBusy = true;
-            try
-            {
-                while (_scanQueue.Count > 0)
-                    await SaveScan(_scanQueue.Dequeue());
-            }
-            finally
-            {
-                _scanBusy = false;
-            }
-        }
-
-        // The jobs list is replaced by every database read, so the job is matched by value, not by reference.
-        private bool IsActive(PendingScan p) =>
-            ReferenceEquals(p.Line, _line) && p.Date == _date && _current != null &&
-            _current.Urutan == p.Job.Urutan && _current.Barcode == p.Job.Barcode;
-
-        private async Task SaveScan(PendingScan p)
-        {
-            // Manual entry "[model];[partnumber];[barcode]" (no stickers printed): the same text is entered for every SAP pack.
-            bool manual = SchedulerDb.TryParseManualEntry(p.Code, out string mModel, out string mPart, out string mBarcode);
-            if (!manual && IsActive(p) && _allScanned.Contains(p.Code))
-            {
-                const string warning = "Item ini sudah discan pada sesi ini.";
-                txtStatus.Text = "PERINGATAN: " + warning;
-                ShowScanPopup(warning, p.Code, ScanOutcome.AlreadyScanned);
-                System.Media.SystemSounds.Beep.Play();
-                return;
-            }
-
-            try
-            {
-                txtStatus.Text = "Menyimpan scan...";
-                // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
-                // (and the planned total that closes the last spare-part box) belongs to the whole barcode.
-                string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
-                ScanResult result = await Task.Run(() => manual
-                    ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
-                    : SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart));
-
-                if (!result.Saved)
-                {
-                    txtStatus.Text = result.Message;
-                    ShowScanPopup(result.Message, p.Code, result.Outcome);
-                    System.Media.SystemSounds.Beep.Play();
-                    return;
-                }
-
-                _scanVersion++;
-                _lastRead = DateTime.MinValue;   // refresh the actual production count right away
-
-                // A box was just closed in the database: print its label now, even if the operator switched job
-                // meanwhile (otherwise a closed box would be left without a label). Auto-print never shows a popup;
-                // a skipped/failed print is shown in the Label column so it can be printed from Cetak Ulang.
-                string? autoPrintStatus = null;
-                bool labelMissing = false;
-                string? printLogError = null;
-                IReadOnlyList<string> closedBoxes = result.ClosedBoxSerials
-                    ?? (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 ? new[] { result.BoxSerial } : Array.Empty<string>());
-                var closedLabelStatus = new Dictionary<string, string>();
-                foreach (string closedSerial in closedBoxes)
-                {
-                    if (string.IsNullOrEmpty(closedSerial) || !p.Job.CetakBox) continue;
-                    string checker = AppSettings.Current.CheckerFor(p.Line.Id);
-                    var printResult = BoxLabelPrinter.Print(
-                        customer: p.Job.Customer,
-                        model: p.Job.Model,
-                        jobNo: p.Job.JobNo,
-                        // No part number on the product: the barcode, same as Cetak Ulang (LoadBoxForReprint), so both labels match.
-                        partNumber: string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber,
-                        productName: p.Job.ProductName,
-                        // A box closed before the last one of a manual entry is a full box.
-                        qtyPerBox: closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        boxSerial: closedSerial,
-                        lineName: p.Line.Name,
-                        prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses
-                        checkerName: checker,
-                        qrModelPartNumber: p.Job.QrModelPartNumber,
-                        sparePart: closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)));
-                    autoPrintStatus = BoxLabelPrinter.Describe(printResult);
-                    bool thisMissing = printResult != BoxLabelPrinter.PrintResult.Printed;
-                    labelMissing |= thisMissing;
-                    _labelStatus[closedSerial] = autoPrintStatus;
-                    closedLabelStatus[closedSerial] = autoPrintStatus;
-                    if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
-                    else
-                    {
-                        // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
-                        string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
-                        int lineId = p.Line.Id;
-                        try { await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null)); }
-                        catch (Exception ex) { printLogError = ex.Message; }
-                    }
-                }
-
-                // The job may have changed during the database call: the scan is saved, but this panel is another job's.
-                if (!IsActive(p)) return;
-
-                if (!manual) _allScanned.Add(p.Code);
-                _scanHistory.Add(p.Code);
-                _scanHistoryPosition = _scanHistory.Count;
-                _scanHistoryDraft = "";
-
-                // The previous box's list is still on screen (held for a moment): the next scan starts the new list now.
-                if (_clearListTimer.IsEnabled)
-                {
-                    _clearListTimer.Stop();
-                    _scans.Clear();
-                }
-                string listText = manual ? p.Code + "  (x" + result.ItemsSaved + ")" : p.Code;
-                _scans.Add(listText);
-                lstScans.ScrollIntoView(listText);
-
-                // The database is authoritative: a box holds qty_per_box individual sticker scans.
-                _scansInBox = result.ScansInOpenBox;
-                _boxName = result.BoxSerial;                                        // the box this scan went into
-                _boxFull = result.ScansInOpenBox == 0 && result.CompletedBoxes > 0; // that box is now complete
-                _boxCount = result.CompletedBoxes;
-
-                // A box was just completed: the list on screen is emptied after a short hold (so the last scan stays visible
-                // for a moment) and the next box starts with a clean list.
-                // Only the visible list is cleared; _allScanned (the "already scanned this session" check) is kept.
-                if (closedBoxes.Count > 0)
-                {
-                    _clearListTimer.Stop();
-                    _clearListTimer.Start();
-                }
-                foreach (string closedSerial in closedBoxes)
-                {
-                    // Add the completed box to the Terima Box / Pallet grid.
-                    _terimaBoxRows.Insert(0, new ScannedBoxRow
-                    {
-                        BoxSerial = closedSerial,
-                        PartNumber = p.Job.PartNumber,
-                        Model = p.Job.Model,
-                        PosisiPart = p.Job.PosisiPart,
-                        // same qty as printed on the label: the last box of the scan may be a leftover box
-                        Qty = closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        IsSparePart = closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)),
-                        JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
-                        LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
-                        CheckerName = checkerOnDuty,
-                        // Status defaults to "Belum scan WHS"; JamTerima left blank.
-                    });
-                }
-
-                txtStatus.Text = labelMissing
-                    ? result.Message + "  —  Label box " + result.BoxSerial + " TIDAK tercetak (" + autoPrintStatus + "). Cetak lewat Cetak Ulang."
-                    : printLogError != null
-                        ? result.Message + "  —  Label tercetak, tapi riwayat cetak gagal disimpan: " + printLogError
-                        : result.Message;
-                UpdateScanCounters();
-            }
-            catch (Exception ex)
-            {
-                // Nothing was saved: tell the operator to scan this item again.
-                string message = "Gagal menyimpan scan, scan ulang item ini. (" + ex.Message + ")";
-                txtStatus.Text = message;
-                ShowScanPopup(message, p.Code, ScanOutcome.Error);
-                System.Media.SystemSounds.Hand.Play();
-            }
-        }
-
-        // Inline warning banner in the scan panel (no separate window). It is not focusable, so the scanner's
-        // next characters keep going to the scan box. A new warning replaces the previous one.
-        private void ShowScanPopup(string message, string serial, ScanOutcome outcome)
-        {
-            bool unknownSerial = outcome == ScanOutcome.NotFound;
-            Brush accent = unknownSerial ? Brushes.DarkOrange : Brushes.Firebrick;
-
-            scanBanner.Background = unknownSerial
-                ? new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xED))
-                : new SolidColorBrush(Color.FromRgb(0xFE, 0xF2, 0xF2));
-            scanBanner.BorderBrush = accent;
-            txtBannerTitle.Foreground = accent;
-            txtBannerTitle.Text = unknownSerial ? "SERIAL TIDAK DIKENAL" : "SCAN DITOLAK";
-            txtBannerMessage.Text = message;
-            txtBannerSerial.Text = "Serial: " + serial;
-            scanBanner.Visibility = Visibility.Visible;
-
-            _popupTimer.Stop();
-            _popupTimer.Start();   // restarts the wait
-        }
-
-        private void CloseScanPopup()
-        {
-            _popupTimer.Stop();
-            scanBanner.Visibility = Visibility.Collapsed;
-        }
-
-        private void UpdateScanCounters()
-        {
-            // SCAN BOX: items in the open box / items per box (a box that just closed shows full, e.g. 10 / 10)
-            int perBox = _current != null && _current.QtyPerBox > 0 ? _current.QtyPerBox : 0;
-            txtScanned.Text = (_boxFull ? perBox : _scansInBox).ToString();
-            txtPerBox.Text = perBox.ToString();
-            txtScanPerBox.Text = "Box: " + (string.IsNullOrEmpty(_boxName) ? "-" : _boxName + (_boxFull ? " (penuh)" : ""));
-
-            // Boxes of the whole day. Boxes belong to the barcode, so a barcode used in several rows is counted once
-            // for "done"; the current barcode uses the live count from the last scan.
-            int required = 0, done = 0;
-            foreach (var group in _jobs.GroupBy(j => j.Barcode))
-            {
-                required += group.Sum(j => j.BoxesRequired);
-                done += _current != null && group.Key == _current.Barcode ? _boxCount : group.First().CompletedBoxes;
-            }
-            txtBoxesDone.Text = done.ToString();
-            txtBoxesDay.Text = required.ToString();
         }
 
         // Median qty_per_box of the product master (DailyScheduler sql/006, 614 products with a box size): being this many
@@ -889,31 +577,6 @@ namespace LineProductionWPF
             if (_web?.CoreWebView2 != null) _web.ZoomFactor = WebZoom * s;   // the web tab is a native window: it does not follow the transform, so zoom it by the same scale
         }
 
-        // The WebView2 is a native window, so it cannot live inside the scaled tree (its window would keep the unscaled size).
-        // It sits in fitHost (not scaled) on top of the webHost placeholder and is moved / sized to cover exactly the
-        // placeholder's on-screen rectangle. It is hidden whenever the web tab is not showing.
-        private Rect _webRect = Rect.Empty;
-
-        private void UpdateWebBounds()
-        {
-            if (_web == null) return;
-            try
-            {
-                bool show = webHost.IsVisible && webHost.ActualWidth > 0 && webHost.ActualHeight > 0;
-                var vis = show ? Visibility.Visible : Visibility.Collapsed;
-                if (_web.Visibility != vis) _web.Visibility = vis;
-                if (!show) return;
-
-                Rect r = webHost.TransformToAncestor(fitHost).TransformBounds(new Rect(0, 0, webHost.ActualWidth, webHost.ActualHeight));
-                if (r == _webRect) return;   // unchanged: do not trigger another layout pass
-                _webRect = r;
-                _web.Margin = new Thickness(Math.Round(r.X), Math.Round(r.Y), 0, 0);
-                _web.Width = Math.Round(r.Width);
-                _web.Height = Math.Round(r.Height);
-            }
-            catch (InvalidOperationException) { }   // placeholder not connected to the window yet
-        }
-
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
@@ -926,216 +589,7 @@ namespace LineProductionWPF
             txtScan.Focus();
         }
 
-        private void txtScan_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (_pickerOpen || e.NewFocus is TextBox) return;
-            Dispatcher.BeginInvoke(new Action(() => txtScan.Focus()),
-                                   DispatcherPriority.Background);
-        }
-
-        // Box cell of Terima Box: the text can be selected and copied (Ctrl+C). Typing there (= a scanner) goes to the scan
-        // box instead, so no scan is lost while someone was copying a serial.
-        private void BoxSerial_PreviewTextInput(object sender, TextCompositionEventArgs e)
-        {
-            e.Handled = true;
-            txtScan.Focus();
-            txtScan.SelectedText = e.Text;
-            txtScan.CaretIndex = txtScan.Text.Length;
-        }
-
-        private void BoxSerial_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-            if (ctrl && (e.Key == Key.C || e.Key == Key.A || e.Key == Key.Insert)) return;   // copy / select all stay here
-            if (e.Key is Key.Left or Key.Right or Key.Home or Key.End || e.Key is Key.LeftShift or Key.RightShift
-                || e.Key is Key.LeftCtrl or Key.RightCtrl) return;
-            // anything else (Enter, Esc, a scanner): back to the scan box
-            txtScan.Focus();
-            if (e.Key is Key.Escape or Key.Enter) e.Handled = true;
-        }
-
         // ---------- buttons and closing ----------
-        // ---------------- Tampilan Web: the production website filtered on the picked line ----------------
-        // Read-only display: clicks, selection, context menu, new windows and navigation away are blocked; only scrolling works.
-        // Never throws: any failure (runtime missing, browser process crash, site unreachable) shows a message and retries.
-        private WebView2? _web;
-        private string _webLoaded = "";     // address the web view was last told to open
-        private string _webWanted = "";     // address it should show (newest request wins)
-        private bool _webBusy;
-        private const double WebZoom = 0.75;   // 75 %
-        private readonly DispatcherTimer _webRetry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        private bool _webRetryHooked;
-
-        // Runs in every page: swallow mouse / keyboard actions that could click a link or button, and make text unselectable.
-        // Mouse wheel, touch and scroll bars are not affected, so scrolling still works.
-        private const string WebLockScript = @"(function () {
-            var stop = function (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
-            ['click','dblclick','auxclick','contextmenu','mousedown','mouseup','pointerdown','pointerup','dragstart','selectstart','submit']
-                .forEach(function (t) { document.addEventListener(t, stop, true); });
-            document.addEventListener('keydown', function (e) { if (e.key === 'Tab' || e.key === 'Enter') stop(e); }, true);
-            var st = document.createElement('style');
-            st.textContent = '*{user-select:none!important;-webkit-user-select:none!important;cursor:default!important}' +
-                             'a,button,input,select,textarea,label{pointer-events:none!important}';
-            (document.head || document.documentElement).appendChild(st);
-        })();";
-
-        private void tabMain_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (!ReferenceEquals(e.OriginalSource, tabMain)) return;   // ignore selection changes of grids / combo boxes inside the tabs
-            if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();
-        }
-
-        private void ShowWebMessage(string text)
-        {
-            txtWebInfo.Text = text;
-            txtWebInfo.Visibility = Visibility.Visible;
-        }
-
-        private void ScheduleWebRetry()
-        {
-            if (!_webRetryHooked)
-            {
-                _webRetryHooked = true;
-                _webRetry.Tick += (s, e) =>
-                {
-                    _webRetry.Stop();
-                    if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();
-                };
-            }
-            _webRetry.Stop();
-            _webRetry.Start();
-        }
-
-        /// <summary>Throws the web view away; the next ShowWebAsync builds a fresh one.</summary>
-        private void ResetWeb()
-        {
-            if (_web != null)
-            {
-                try { fitHost.Children.Remove(_web); } catch { }
-                _webRect = Rect.Empty;
-                try { _web.Dispose(); } catch { }
-                _web = null;
-            }
-            _webLoaded = "";
-        }
-
-        private async Task EnsureWebAsync()
-        {
-            if (_web != null && _web.CoreWebView2 != null) return;
-            ResetWeb();   // nothing, or a half-made control
-
-            var web = new WebView2
-            {
-                CreationProperties = new CoreWebView2CreationProperties
-                {
-                    // the default folder (next to the .exe) may not be writable
-                    UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LineProductionWPF", "WebView2")
-                }
-            };
-            web.HorizontalAlignment = HorizontalAlignment.Left;   // positioned by UpdateWebBounds (Margin + Width + Height)
-            web.VerticalAlignment = VerticalAlignment.Top;
-            web.Visibility = Visibility.Collapsed;                // shown once it has been placed over webHost
-            _web = web;
-            fitHost.Children.Add(web);
-            UpdateWebBounds();
-            await web.EnsureCoreWebView2Async();
-            ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));   // match the web page zoom to the UI scale
-
-            CoreWebView2 core = web.CoreWebView2;
-            var st = core.Settings;
-            st.AreDefaultContextMenusEnabled = false;
-            st.AreDevToolsEnabled = false;
-            st.IsStatusBarEnabled = false;
-            st.IsZoomControlEnabled = false;
-            st.IsPinchZoomEnabled = false;
-            st.IsSwipeNavigationEnabled = false;
-            st.AreBrowserAcceleratorKeysEnabled = false;
-            st.IsGeneralAutofillEnabled = false;
-            st.IsPasswordAutosaveEnabled = false;
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(WebLockScript);
-
-            core.NewWindowRequested += (s, a) => a.Handled = true;   // no pop-ups
-
-            core.NavigationStarting += (s, a) =>
-            {
-                // only the wanted page (same host + path, the filter may differ) may load; links to anywhere else are cancelled
-                try
-                {
-                    if (Uri.TryCreate(a.Uri, UriKind.Absolute, out Uri? to) && Uri.TryCreate(_webWanted, UriKind.Absolute, out Uri? want) &&
-                        (!to.Authority.Equals(want.Authority, StringComparison.OrdinalIgnoreCase) || to.AbsolutePath != want.AbsolutePath))
-                        a.Cancel = true;
-                }
-                catch { /* let it through */ }
-            };
-
-            web.NavigationCompleted += (s, a) =>
-            {
-                if (a.IsSuccess)
-                {
-                    txtWebInfo.Visibility = Visibility.Collapsed;
-                    web.ZoomFactor = WebZoom * scale.ScaleX;   // keep 75 % (times the UI scale) after every page load
-                }
-                else if (a.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)   // "canceled" = a newer address replaced this one
-                {
-                    _webLoaded = "";
-                    ShowWebMessage("Halaman web tidak bisa dimuat (" + a.WebErrorStatus + "). Mencoba lagi...");
-                    ScheduleWebRetry();
-                }
-            };
-
-            core.ProcessFailed += (s, a) =>
-            {
-                // the browser or its renderer died or hung: build a new web view
-                ResetWeb();
-                ShowWebMessage("Tampilan web berhenti (" + a.ProcessFailedKind + "). Memuat ulang...");
-                ScheduleWebRetry();
-            };
-
-            web.ZoomFactor = WebZoom * scale.ScaleX;
-        }
-
-        private async Task ShowWebAsync()
-        {
-            try
-            {
-                if (_line == null)
-                {
-                    ShowWebMessage("Pilih line dulu.");
-                    return;
-                }
-
-                _webWanted = SchedulerDb.BuildWebUrl(_line);   // newest request always wins
-                if (_webBusy) return;   // the running call picks up the newer address in its loop below
-
-                _webBusy = true;
-                try
-                {
-                    while (true)
-                    {
-                        string url = _webWanted;
-                        await EnsureWebAsync();
-                        if (_webLoaded != url)
-                        {
-                            _webLoaded = url;
-                            _web!.CoreWebView2.Navigate(url);
-                        }
-                        if (url == _webWanted) break;   // nothing newer came in meanwhile
-                    }
-                }
-                finally
-                {
-                    _webBusy = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                ResetWeb();
-                ShowWebMessage("Tampilan web tidak bisa dibuka (WebView2 Runtime belum terpasang?).\n" + ex.Message +
-                               "\n\nMencoba lagi otomatis...");
-                ScheduleWebRetry();
-            }
-        }
-
         private void btnKeluar_Click(object sender, RoutedEventArgs e)
         {
             Application.Current.Shutdown();

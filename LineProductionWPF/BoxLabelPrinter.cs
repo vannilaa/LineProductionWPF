@@ -166,9 +166,10 @@ namespace LineProductionWPF
                 dialog.PrintVisual(printImage, "Box Label - " + (boxSerial.Length > 0 ? boxSerial : partNumber));
                 return PrintResult.Printed;
             }
-            catch
+            catch (Exception ex)
             {
                 // Print failures must not interrupt production scanning; the caller shows the result.
+                AppLog.Error("BoxLabelPrinter.Print", ex);
                 return PrintResult.Failed;
             }
         }
