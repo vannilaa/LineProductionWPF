@@ -304,7 +304,7 @@ namespace LineProductionWPF
                 "       b.print_count, " +
                 "       ISNULL(bp.reprint_count, 0), " +
                 "       ISNULL(bp.reprint_reason, N''), " +
-                "       ISNULL(b.checker_name, N'') " +      // Checker of the label on the box now (= last print)
+                "       ISNULL(b.checker_name, N'') " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
@@ -747,7 +747,7 @@ namespace LineProductionWPF
         /// piece of the whole barcode closes a partial box. (Same assumption as DailyScheduler, MainWindow.StickerNumberOffset.)
         /// </summary>
         public static ScanResult RecordStickerScan(DateTime tanggal, int lineProductionId, string barcode, string serial,
-            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity)
+            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null)
         {
             serial = (serial ?? "").Trim();
             barcode = (barcode ?? "").Trim();
@@ -915,8 +915,13 @@ namespace LineProductionWPF
                 if (closeBox)
                 {
                     using var cmd = Command(con, tx,
-                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial WHERE id = @box");
+                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial, " +
+                        "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                     cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
+                    // The Checker on duty when the box closed, so Terima Box shows who is responsible even when the label
+                    // never printed. A print later overwrites it with the Checker on the label, as before.
+                    cmd.Parameters.AddWithValue("@checker",
+                        string.IsNullOrWhiteSpace(checkerName) ? DBNull.Value : checkerName.Trim());
                     cmd.Parameters.AddWithValue("@box", boxId);
                     cmd.ExecuteNonQuery();
                 }

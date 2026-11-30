@@ -610,9 +610,10 @@ namespace LineProductionWPF
                 txtStatus.Text = "Menyimpan scan...";
                 // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
                 // (and the planned total that closes the last partial box) belongs to the whole barcode.
+                string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
                 ScanResult result = await Task.Run(() =>
                     SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah));
+                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty));
 
                 if (!result.Saved)
                 {
@@ -701,6 +702,7 @@ namespace LineProductionWPF
                         PosisiPart = p.Job.PosisiPart,
                         JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                         LabelStatus = autoPrintStatus ?? "",
+                        CheckerName = checkerOnDuty,
                         // Status defaults to "Belum scan WHS"; JamTerima left blank.
                     });
                 }

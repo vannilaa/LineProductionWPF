@@ -40,11 +40,21 @@ namespace LineProductionWPF
 
         /// <summary>The Checker entered today for this line, or "" when none (a new day asks again).</summary>
         public string CheckerFor(int lineId) =>
-            Checkers.TryGetValue(lineId.ToString(), out var c) && c.Date == Today ? (c.Name ?? "").Trim() : "";
+            Checkers.TryGetValue(lineId.ToString(), out var c) && c.Date == Today ? CapitalizeName(c.Name) : "";
 
         /// <summary>Sets today's Checker of this line (call <see cref="Save"/> after).</summary>
         public void SetChecker(int lineId, string name) =>
-            Checkers[lineId.ToString()] = new CheckerEntry { Name = (name ?? "").Trim(), Date = Today };
+            Checkers[lineId.ToString()] = new CheckerEntry { Name = CapitalizeName(name), Date = Today };
+
+        /// <summary>First letter of every word upper case ("fachri" → "Fachri", "muhammad fachri" → "Muhammad Fachri");
+        /// the other letters stay as typed. Extra spaces are removed.</summary>
+        public static string CapitalizeName(string? name)
+        {
+            var words = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++)
+                words[i] = char.ToUpper(words[i][0], System.Globalization.CultureInfo.CurrentCulture) + words[i][1..];
+            return string.Join(" ", words);
+        }
 
         private static string Today => DateTime.Today.ToString("yyyy-MM-dd");
 
