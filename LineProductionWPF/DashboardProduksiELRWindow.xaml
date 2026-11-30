@@ -1,4 +1,4 @@
-﻿<Window x:Class="LineProductionWPF.DashboardProduksiELRWindow"
+<Window x:Class="LineProductionWPF.DashboardProduksiELRWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -735,9 +735,9 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Jam Tutup Box" Binding="{Binding JamTutupBox}" Width="1.3*"/>
+                                <DataGridTextColumn Header="Jam Cetak" Binding="{Binding JamTutupBox}" Width="1.3*"/>
                                 <!-- Label: print result of this session; red when the label still has to be printed -->
-                                <DataGridTextColumn Header="Label"        Binding="{Binding LabelStatus}" Width="1.3*"
+                                <DataGridTextColumn Header="Label"        Binding="{Binding LabelStatus}" Width="1.3*" MinWidth="200"
                                                     CellStyle="{StaticResource LabelAlertCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
