@@ -974,7 +974,7 @@ namespace LineProductionWPF
                                 "            FROM dbo.line_production WHERE id = @lp) m";
                             AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
                             cmd.Parameters.AddWithValue("@qty", qtyPerBox);
-                            cmd.Parameters.AddWithValue("@user", Environment.UserName);
+                            cmd.Parameters.AddWithValue("@user", ScanUser(checkerName));   // Checker on duty
                             cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
                             boxId = Convert.ToInt32(cmd.ExecuteScalar());
                         }
@@ -1214,7 +1214,7 @@ namespace LineProductionWPF
                             "            FROM dbo.line_production WHERE id = @lp) m";
                         AddJobParameters(cmd, tanggal, lineProductionId, barcode);
                         cmd.Parameters.AddWithValue("@qty", qtyPerBox);
-                        cmd.Parameters.AddWithValue("@user", Environment.UserName);
+                        cmd.Parameters.AddWithValue("@user", ScanUser(checkerName));   // Checker on duty
                         cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
                         boxId = Convert.ToInt32(cmd.ExecuteScalar());
                     }
