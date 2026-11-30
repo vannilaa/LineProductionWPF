@@ -79,7 +79,21 @@ namespace LineProductionWPF
         /// </summary>
         public static string BuildWebUrl(KanbanLine line)
         {
-            string baseUrl = DefaultWebUrl;
+            string baseUrl = ReadSetting("WebUrl") ?? DefaultWebUrl;
+            string filter = string.IsNullOrWhiteSpace(line.OldName) ? line.Name : line.OldName;
+            return baseUrl + "?filter_line=" + System.Net.WebUtility.UrlEncode(filter);
+        }
+
+        /// <summary>
+        /// Company name printed in the footer of the box label: "Company=" in db.ini, e.g. Company=PT. SUNGWOO INDONESIA.
+        /// Missing: the footer stays empty (so a forgotten line is easy to notice on the first label).
+        /// </summary>
+        public static string CompanyName => ReadSetting("Company") ?? "";
+
+        /// <summary>The value of "Key=value" in db.ini (key not case sensitive, last one wins), or null when missing/empty.</summary>
+        private static string? ReadSetting(string key)
+        {
+            string? value = null;
             try
             {
                 if (File.Exists(SettingsPath))
@@ -87,20 +101,21 @@ namespace LineProductionWPF
                     {
                         string t = raw.Trim();
                         int eq = t.IndexOf('=');
-                        if (eq > 0 && t.Substring(0, eq).Trim().Equals("WebUrl", StringComparison.OrdinalIgnoreCase) && t.Length > eq + 1)
-                            baseUrl = t.Substring(eq + 1).Trim();
+                        if (eq > 0 && t.Length > eq + 1 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                            value = t.Substring(eq + 1).Trim();
                     }
             }
-            catch (IOException) { /* keep the default address */ }
-
-            string filter = string.IsNullOrWhiteSpace(line.OldName) ? line.Name : line.OldName;
-            return baseUrl + "?filter_line=" + System.Net.WebUtility.UrlEncode(filter);
+            catch (IOException ex)
+            {
+                AppLog.Error("ReadSetting " + key, ex);
+            }
+            return string.IsNullOrEmpty(value) ? null : value;
         }
 
         /// <summary>
         /// Loads the work calendar saved in DailyScheduler (gear button, table dbo.app_setting key 'work_calendar', sql/012
         /// in the DailyScheduler repo) into the shared WorkCalendar, so both apps calculate the same times.
-        /// Nothing saved / no table yet / offline: the calendar in use stays as it is (the old default hours at first).
+        /// Nothing saved / no table yet / offline: the calendar in use stays as it is (at first the local copy of the last one).
         /// </summary>
         public static void LoadWorkCalendar()
         {
@@ -112,8 +127,8 @@ namespace LineProductionWPF
                 cmd.CommandText = "IF OBJECT_ID(N'dbo.app_setting', N'U') IS NOT NULL " +
                                   "SELECT value FROM dbo.app_setting WHERE [key] = N'work_calendar'";
                 object? v = cmd.ExecuteScalar();
-                if (v is string json && json.Length > 0)
-                    ProductionTime.Shared.WorkCalendar.Settings = ProductionTime.Shared.WorkCalendarSettings.FromJson(json);
+                if (v is string json && ProductionTime.Shared.WorkCalendarSettings.FromJson(json) is { } loaded)
+                    ProductionTime.Shared.WorkCalendar.Settings = loaded;
             }
             catch (Exception ex)
             {

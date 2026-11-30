@@ -27,7 +27,6 @@ namespace LineProductionWPF
         private const double NudgeXMm = 0.0;
         private const double NudgeYMm = 0.0;
 
-        private const string Manufacturer = "PT. SUNGWOO INDONESIA";
 
         /// <summary>Outcome of a print attempt.</summary>
         public enum PrintResult
@@ -535,7 +534,7 @@ namespace LineProductionWPF
             };
             mfgBorder.Child = new TextBlock
             {
-                Text = Manufacturer,
+                Text = SchedulerDb.CompanyName,   // "Company=" in db.ini
                 FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
