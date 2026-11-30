@@ -548,24 +548,35 @@ namespace LineProductionWPF
         }
 
         /// <summary>
-        /// Scans of the day per barcode per clock hour (key: barcode, hour 0-23 of scanned_at): the "Actual" of the per-hour table.
+        /// Scans of the day per schedule row per clock hour (key: barcode, urutan, hour 0-23 of scanned_at): the "Actual" of the
+        /// per-hour table. A scan belongs to the row whose sticker numbers it falls in (same ranges as LoadJobs); urutan 0 =
+        /// no row of the schedule has that sticker number any more (row deleted).
         /// </summary>
         /// <param name="products">Part number / model / posisi of every scanned barcode from dbo.product, for scans of a part
         /// that is no longer in the schedule (row deleted), so the per-hour tab shows its name and not just the barcode.</param>
-        public static Dictionary<(string Barcode, int Hour), int> LoadHourlyScans(DateTime tanggal, int lineProductionId,
+        public static Dictionary<(string Barcode, int Urutan, int Hour), int> LoadHourlyScans(DateTime tanggal, int lineProductionId,
                                                                                  out Dictionary<string, KanbanJob> products)
         {
-            var result = new Dictionary<(string, int), int>();
+            var result = new Dictionary<(string, int, int), int>();
             using var con = new SqlConnection(ConnectionString);
             con.Open();
             using var cmd = con.CreateCommand();
             cmd.CommandText =
-                "SELECT ps.barcode, DATEPART(HOUR, c.scanned_at), COUNT(*), " +
+                "WITH items AS ( " +
+                "  SELECT i.urutan, i.barcode, i.jumlah, " +
+                "         SUM(i.jumlah) OVER (PARTITION BY i.barcode ORDER BY i.urutan ROWS UNBOUNDED PRECEDING) - i.jumlah AS first_off, " +
+                "         ROW_NUMBER() OVER (PARTITION BY i.barcode ORDER BY i.urutan) AS occurrence, " +
+                "         COUNT(*) OVER (PARTITION BY i.barcode) AS same_rows " +
+                "  FROM schedule s JOIN schedule_item i ON i.schedule_id = s.id " +
+                "  WHERE s.tanggal = @tanggal AND s.line_production_id = @lp) " +
+                "SELECT ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at), COUNT(*), " +
                 "       MAX(COALESCE(p.part_number_code, p.part_number)), MAX(p.model), MAX(p.position), MAX(p.part) " +
                 "FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
                 "LEFT JOIN product p ON p.barcode = ps.barcode " +
+                "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = ps.barcode AND ps.sticker_no > x.first_off " +
+                "             AND (ps.sticker_no <= x.first_off + x.jumlah OR x.occurrence = x.same_rows) ORDER BY x.urutan) it " +
                 "WHERE ps.tanggal = @tanggal AND ps.line_production_id = @lp " +
-                "GROUP BY ps.barcode, DATEPART(HOUR, c.scanned_at)";
+                "GROUP BY ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at)";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             cmd.Parameters.AddWithValue("@lp", lineProductionId);
             cmd.CommandTimeout = 30;
@@ -574,15 +585,15 @@ namespace LineProductionWPF
             while (r.Read())
             {
                 string barcode = r.GetString(0);
-                result[(barcode, r.GetInt32(1))] = r.GetInt32(2);
+                result[(barcode, r.GetInt32(1), r.GetInt32(2))] = r.GetInt32(3);
                 if (!products.ContainsKey(barcode))
                     products[barcode] = new KanbanJob
                     {
                         Barcode = barcode,
-                        PartNumber = r.IsDBNull(3) ? barcode : r.GetString(3),
-                        Model = r.IsDBNull(4) ? "" : r.GetString(4).Trim(),
-                        Posisi = r.IsDBNull(5) ? "-" : r.GetString(5),
-                        Part = r.IsDBNull(6) ? "" : r.GetString(6)
+                        PartNumber = r.IsDBNull(4) ? barcode : r.GetString(4),
+                        Model = r.IsDBNull(5) ? "" : r.GetString(5).Trim(),
+                        Posisi = r.IsDBNull(6) ? "-" : r.GetString(6),
+                        Part = r.IsDBNull(7) ? "" : r.GetString(7)
                     };
             }
             return result;

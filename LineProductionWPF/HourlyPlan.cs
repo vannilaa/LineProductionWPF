@@ -9,6 +9,7 @@ namespace LineProductionWPF
         public int Hour { get; set; }                 // clock hour, 8 = 08:00-09:00
         public string Barcode { get; set; } = "";
         public int Urutan { get; set; }               // schedule row the target comes from (0 = not planned in this hour)
+        public int SourceUrutan { get; set; }         // schedule row the scans belong to (by sticker number); 0 = row no longer in the schedule
 
         public string JamText { get; set; } = "";     // "1", "2", ... only on the first row of the hour
         public string CycleText { get; set; } = "";   // "08:00-09:00", only on the first row of the hour
@@ -25,7 +26,7 @@ namespace LineProductionWPF
         /// <summary>"" = hour not over yet (or nothing planned), "Ok" = target reached, "Short" = below target.</summary>
         public string ActualKind { get; set; } = "";
 
-        public string Key => Hour + "|" + Barcode + "|" + Urutan;
+        public string Key => Hour + "|" + Barcode + "|" + Urutan + "|" + SourceUrutan;
 
         public void CopyValuesFrom(HourSlotRow o)
         {
@@ -41,13 +42,15 @@ namespace LineProductionWPF
     ///  - Target of a part in an hour = its Jumlah spread over the planned working seconds (rounded so the hours add up
     ///    to Jumlah). An hour that is only partly working time (start 07:30, overtime from 18:30, ...) gets its share,
     ///    e.g. 30 minutes = half the target per jam. Break time counts for nothing; an hour that is all break is not shown.
-    ///  - Actual = real scans of that part number during that clock hour. Scans in an hour the plan did not have that
+    ///  - Actual = real scans of that schedule ROW during that clock hour. The same part number can be in the schedule
+    ///    more than once: each scan belongs to the row whose sticker numbers it falls in (see LoadJobs / LoadHourlyScans),
+    ///    so row 1 (Jumlah 48) never takes the scans of row 2 (Jumlah 32). Scans in an hour the plan did not have that
     ///    part get their own row with target 0 ("di luar rencana"), so no scan is missing from the table.
     /// LineProductionWPF only: DailyScheduler does not use this table.
     /// </summary>
     public static class HourlyPlanBuilder
     {
-        public static List<HourSlotRow> Build(IList<KanbanJob> jobs, IReadOnlyDictionary<(string Barcode, int Hour), int> scans,
+        public static List<HourSlotRow> Build(IList<KanbanJob> jobs, IReadOnlyDictionary<(string Barcode, int Urutan, int Hour), int> scans,
                                               KanbanJob? current, DateTime date, DateTime now,
                                               IReadOnlyDictionary<string, KanbanJob>? scanProducts = null)
         {
@@ -81,28 +84,32 @@ namespace LineProductionWPF
                 }
             }
 
-            // actual scans: the first planned row of that part in that hour takes them; otherwise a row of its own
+            // actual scans: the planned row of that schedule row in that hour takes them; otherwise a row of its own
             var rows = new List<HourSlotRow>(planned);
-            var taken = new HashSet<(string, int)>();
+            var taken = new HashSet<(string, int, int)>(new KeyComparer());
             foreach (HourSlotRow row in planned)
             {
-                if (!taken.Add((row.Barcode, row.Hour))) continue;
-                row.Actual = scans.TryGetValue((row.Barcode, row.Hour), out int n) ? n : 0;
+                if (!taken.Add((row.Barcode, row.Urutan, row.Hour))) continue;
+                row.Actual = scans.TryGetValue((row.Barcode, row.Urutan, row.Hour), out int n) ? n : 0;
             }
-            int RemainingTarget(string barcode, int hour)
+            // what is left of a schedule row at the start of this hour (urutan 0 = deleted row: whole barcode)
+            int RemainingTarget(string barcode, int urutan, int hour)
             {
-                int totalPlanned = jobs.Where(j => string.Equals(j.Barcode, barcode, StringComparison.OrdinalIgnoreCase)).Sum(j => j.Jumlah);
-                int scannedBefore = scans.Where(s => string.Equals(s.Key.Barcode, barcode, StringComparison.OrdinalIgnoreCase) && s.Key.Hour < hour).Sum(s => s.Value);
+                bool Same(string b) => string.Equals(b, barcode, StringComparison.OrdinalIgnoreCase);
+                int totalPlanned = jobs.Where(j => Same(j.Barcode) && (urutan == 0 || j.Urutan == urutan)).Sum(j => j.Jumlah);
+                int scannedBefore = scans.Where(s => Same(s.Key.Barcode) && (urutan == 0 || s.Key.Urutan == urutan) && s.Key.Hour < hour).Sum(s => s.Value);
                 return Math.Max(0, totalPlanned - scannedBefore);
             }
 
-            foreach (var scan in scans.Where(s => s.Value > 0 && !taken.Contains((s.Key.Barcode, s.Key.Hour))))
+            foreach (var scan in scans.Where(s => s.Value > 0 && !taken.Contains((s.Key.Barcode, s.Key.Urutan, s.Key.Hour))))
             {
-                // part no longer in the schedule (row deleted): name from dbo.product
-                KanbanJob? job = jobs.FirstOrDefault(j => string.Equals(j.Barcode, scan.Key.Barcode, StringComparison.OrdinalIgnoreCase))
+                // the row of these scans, or (row deleted) any row of that part, or the name from dbo.product
+                KanbanJob? job = jobs.FirstOrDefault(j => j.Urutan == scan.Key.Urutan && string.Equals(j.Barcode, scan.Key.Barcode, StringComparison.OrdinalIgnoreCase))
+                                 ?? jobs.FirstOrDefault(j => string.Equals(j.Barcode, scan.Key.Barcode, StringComparison.OrdinalIgnoreCase))
                                  ?? (scanProducts != null && scanProducts.TryGetValue(scan.Key.Barcode, out var p) ? p : null);
-                HourSlotRow extra = job != null ? NewRow(job, scan.Key.Hour, RemainingTarget(scan.Key.Barcode, scan.Key.Hour)) : new HourSlotRow { Hour = scan.Key.Hour, Barcode = scan.Key.Barcode, PartNumber = scan.Key.Barcode };
+                HourSlotRow extra = job != null ? NewRow(job, scan.Key.Hour, RemainingTarget(scan.Key.Barcode, scan.Key.Urutan, scan.Key.Hour)) : new HourSlotRow { Hour = scan.Key.Hour, Barcode = scan.Key.Barcode, PartNumber = scan.Key.Barcode };
                 extra.Urutan = 0;
+                extra.SourceUrutan = scan.Key.Urutan;
                 extra.Actual = scan.Value;
                 extra.Note = "di luar rencana";
                 rows.Add(extra);
@@ -110,10 +117,12 @@ namespace LineProductionWPF
 
             bool today = date.Date == now.Date;
             if (today && current != null && !current.IsComplete &&
-                !rows.Any(r => r.Hour == now.Hour && string.Equals(r.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase)))
+                !rows.Any(r => r.Hour == now.Hour && string.Equals(r.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase) &&
+                               (r.Urutan == current.Urutan || r.SourceUrutan == current.Urutan)))
             {
-                HourSlotRow late = NewRow(current, now.Hour, RemainingTarget(current.Barcode, now.Hour));
+                HourSlotRow late = NewRow(current, now.Hour, RemainingTarget(current.Barcode, current.Urutan, now.Hour));
                 late.Urutan = 0;
+                late.SourceUrutan = current.Urutan;
                 rows.Add(late);
             }
 
@@ -140,11 +149,19 @@ namespace LineProductionWPF
                 // when it runs late, so it lights up too.
                 row.IsCurrentJob = row.IsCurrentHour && current != null && !current.IsComplete &&
                                    string.Equals(row.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase) &&
-                                   (row.Urutan == current.Urutan || row.Urutan == 0);
+                                   (row.Urutan == current.Urutan || (row.Urutan == 0 && row.SourceUrutan == current.Urutan));
                 bool hourOver = date.Date < now.Date || (today && row.Hour < now.Hour);
                 row.ActualKind = !hourOver || row.Target <= 0 ? "" : row.Actual > row.Target ? "Ahead" : row.Actual == row.Target ? "Ok" : "Short";
             }
             return rows;
+        }
+
+        private sealed class KeyComparer : IEqualityComparer<(string, int, int)>
+        {
+            public bool Equals((string, int, int) a, (string, int, int) b) =>
+                string.Equals(a.Item1, b.Item1, StringComparison.OrdinalIgnoreCase) && a.Item2 == b.Item2 && a.Item3 == b.Item3;
+            public int GetHashCode((string, int, int) k) =>
+                HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(k.Item1), k.Item2, k.Item3);
         }
 
         private static HourSlotRow NewRow(KanbanJob job, int hour, int target) => new HourSlotRow

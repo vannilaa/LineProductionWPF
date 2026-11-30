@@ -30,7 +30,7 @@ namespace LineProductionWPF
         private DateTime _date = DateTime.Today;
         private List<KanbanJob> _jobs = new List<KanbanJob>();
         private KanbanJob _current;                                   // the job on the boards
-        private Dictionary<(string Barcode, int Hour), int> _hourlyScans = new Dictionary<(string Barcode, int Hour), int>();
+        private Dictionary<(string Barcode, int Urutan, int Hour), int> _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
         private List<HourSlotRow> _hourRows = new List<HourSlotRow>();   // "Jadwal Produksi (per Jam)" tab
         private Dictionary<string, KanbanJob> _scanProducts = new Dictionary<string, KanbanJob>(StringComparer.OrdinalIgnoreCase);   // names of scanned parts
         private bool _jobsRead;                                       // the jobs of _line/_date were read at least once (empty = really no schedule)
@@ -214,7 +214,7 @@ namespace LineProductionWPF
             }
             if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();   // web tab is open: show the new line
             _jobs = new List<KanbanJob>();
-            _hourlyScans = new Dictionary<(string Barcode, int Hour), int>();
+            _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
             _terimaBoxRows.Clear();
             _labelStatus.Clear();
             _lastScheduleRevisionVersion = null;
@@ -241,7 +241,7 @@ namespace LineProductionWPF
                 UpdateCheckerText();   // yesterday's Checker is no longer valid
                 AskChecker();
                 _jobs = new List<KanbanJob>();
-                _hourlyScans = new Dictionary<(string Barcode, int Hour), int>();
+                _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
                 _terimaBoxRows.Clear();
                 _labelStatus.Clear();
                 _lastScheduleRevisionVersion = null;
@@ -276,7 +276,7 @@ namespace LineProductionWPF
                     {
                         // keep the rows already on screen; the next refresh tries again
                     }
-                    Dictionary<(string Barcode, int Hour), int>? hourlyScans = null;
+                    Dictionary<(string Barcode, int Urutan, int Hour), int>? hourlyScans = null;
                     Dictionary<string, KanbanJob>? scanProducts = null;
                     try
                     {
