@@ -778,7 +778,7 @@ namespace LineProductionWPF
         /// <summary>
         /// MANUAL ENTRY - for jobs whose stickers were NOT printed by DailyScheduler. The operator types / scans
         /// "[model];[partnumber];[barcode]"; one entry = product.persap pieces (DailyScheduler sql/006). Each piece gets a
-        /// generated print_sticker row (serial "MAN.yyMMdd.line.barcode.no", under a print_job with printer = 'MANUAL') and
+        /// generated print_sticker row (serial "MAN." + the normal sticker serial yyMMdd.mapcode.barcode.0001, under a print_job with printer = 'MANUAL') and
         /// a normal sticker_scan in the open box, so counts, boxes, labels and reports work exactly as with printed stickers.
         /// Rules: model / part number / barcode must match the product of the active job; refused when real stickers were
         /// already printed for this job (then the stickers must be scanned); refused when the remaining quantity of the row
@@ -836,16 +836,17 @@ namespace LineProductionWPF
                 if (persap <= 0)
                     return Reject(ScanOutcome.InvalidInput, "Per SAP (product.persap) produk ini belum diatur. Scan tidak disimpan.");
 
-                // 3. Only for jobs without printed stickers.
+                // 3. Only for jobs without printed stickers (written-off stickers don't count: printed by mistake, then voided).
                 using (var cmd = Command(con, tx,
                     "SELECT TOP (1) 1 FROM print_sticker s LEFT JOIN print_job j ON j.id = s.first_job_id " +
                     "WHERE s.tanggal = @tanggal AND s.line_production_id = @lp AND s.barcode = @barcode " +
-                    "  AND ISNULL(j.printer, N'') <> N'MANUAL'"))
+                    "  AND ISNULL(j.printer, N'') <> N'MANUAL' " +
+                    "  AND NOT EXISTS (SELECT 1 FROM sticker_writeoff w WHERE w.print_sticker_id = s.id)"))
                 {
                     AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
                     object? v = cmd.ExecuteScalar();
                     if (v != null && v != DBNull.Value)
-                        return Reject(ScanOutcome.InvalidInput, "Stiker job ini sudah dicetak DailyScheduler. Scan stikernya, bukan input manual.");
+                        return Reject(ScanOutcome.InvalidInput, "Stiker job ini sudah dicetak oleh admin. Scan stikernya, bukan input manual.");
                 }
 
                 // 4. Room left in the row and in the whole barcode.
@@ -907,6 +908,14 @@ namespace LineProductionWPF
                     jobId = Convert.ToInt32(cmd.ExecuteScalar());
                 }
 
+                // Same serial as a DailyScheduler sticker (yyMMdd.mapcode.barcode.0001), with "MAN." in front.
+                string mapCode;
+                using (var cmd = Command(con, tx, "SELECT ISNULL(LTRIM(RTRIM(map_code)), N'') FROM dbo.line_production WHERE id = @lp"))
+                {
+                    cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                    mapCode = Convert.ToString(cmd.ExecuteScalar()) ?? "";
+                }
+
                 var closedSerials = new List<string>();
                 int scansInBox = 0, boxId = 0;
                 bool closeBox = false;
@@ -927,7 +936,8 @@ namespace LineProductionWPF
                         AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
                         cmd.Parameters.AddWithValue("@no", no);
                         cmd.Parameters.AddWithValue("@serial",
-                            "MAN." + tanggal.ToString("yyMMdd") + "." + lineProductionId + "." + jobBarcode + "." + no);
+                            "MAN." + tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + mapCode + "." + jobBarcode + "." +
+                            no.ToString("D4", System.Globalization.CultureInfo.InvariantCulture));
                         cmd.Parameters.AddWithValue("@job", jobId);
                         stickerId = Convert.ToInt64(cmd.ExecuteScalar());
                     }
