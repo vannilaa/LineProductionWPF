@@ -1012,6 +1012,7 @@ namespace LineProductionWPF
                     bool jobComplete = totalBefore + i + 1 >= plannedQuantity;
                     bool rowComplete = rowBefore + i + 1 >= rowQuantity;
                     closeBox = scansInBox >= qtyPerBox || jobComplete || rowComplete;
+                    bool sparePart = scansInBox < qtyPerBox || (rowComplete && isSparePart);
 
                     using (var cmd = Command(con, tx, "SELECT serial FROM dbo.box WHERE id = @box"))
                     {
@@ -1025,7 +1026,7 @@ namespace LineProductionWPF
                         using var cmd = Command(con, tx,
                             "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @sparePart, " +
                         // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
-                        "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
+                        "qty_per_box = CASE WHEN @sparePart = 1 AND @scans < qty_per_box THEN @scans ELSE qty_per_box END, " +
                             "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                         cmd.Parameters.AddWithValue("@sparePart", sparePart);
                         cmd.Parameters.AddWithValue("@scans", scansInBox);
@@ -1267,7 +1268,7 @@ namespace LineProductionWPF
                     using var cmd = Command(con, tx,
                         "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @sparePart, " +
                         // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
-                        "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
+                        "qty_per_box = CASE WHEN @sparePart = 1 AND @scans < qty_per_box THEN @scans ELSE qty_per_box END, " +
                         "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                     cmd.Parameters.AddWithValue("@sparePart", sparePart);
                         cmd.Parameters.AddWithValue("@scans", scansInBox);
