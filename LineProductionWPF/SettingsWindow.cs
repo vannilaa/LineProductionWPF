@@ -102,7 +102,7 @@ namespace LineProductionWPF
             root.Children.Add(_txtEspStatus);
             btnPortRefresh.Click += (s, e) => LoadPorts(_cbPort.SelectedItem as string);
             LoadPorts(st.EspPort);
-            _cbBaud.SelectedItem = SerialMonitorView.Bauds.Contains(st.EspBaud) ? st.EspBaud : 9600;
+            _cbBaud.SelectedItem = SerialMonitorView.Bauds.Contains(st.EspBaud) ? st.EspBaud : 115200;
             _cbEnding.SelectedIndex = st.EspLineEnding >= 0 && st.EspLineEnding < SerialMonitorView.Endings.Length ? st.EspLineEnding : 0;
             _chkAuto.IsChecked = st.EspAutoConnect;
             _txtEspStatus.Text = _serial.IsConnected ? "Status: terhubung (lihat tab Log Serial / COM)." : "Status: tidak terhubung.";
@@ -177,7 +177,7 @@ namespace LineProductionWPF
             if (_line != null) st.SetChecker(_line.Id, checker);
             st.PrinterName = SelectedPrinter();
             st.EspPort = _cbPort.SelectedItem as string ?? "";
-            st.EspBaud = _cbBaud.SelectedItem is int b ? b : 9600;
+            st.EspBaud = _cbBaud.SelectedItem is int b ? b : 115200;
             st.EspLineEnding = Math.Max(0, _cbEnding.SelectedIndex);
             st.EspAutoConnect = _chkAuto.IsChecked == true;
 

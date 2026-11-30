@@ -65,7 +65,7 @@ namespace LineProductionWPF
         private void Connect()
         {
             string name = AppSettings.Current.EspPort;
-            int baud = AppSettings.Current.EspBaud > 0 ? AppSettings.Current.EspBaud : 9600;
+            int baud = AppSettings.Current.EspBaud > 0 ? AppSettings.Current.EspBaud : 115200;
             if (string.IsNullOrEmpty(name))
             {
                 txtState.Text = "Port ESP belum diatur. Pilih port di Pengaturan.";
