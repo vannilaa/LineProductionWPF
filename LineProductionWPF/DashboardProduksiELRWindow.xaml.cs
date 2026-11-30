@@ -731,6 +731,7 @@ namespace LineProductionWPF
                         PosisiPart = p.Job.PosisiPart,
                         // same qty as printed on the label: the last box of the scan may be a leftover box
                         Qty = closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
+                        IsPartial = closedSerial == result.BoxSerial && result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox,
                         JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                         LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
                         CheckerName = checkerOnDuty,

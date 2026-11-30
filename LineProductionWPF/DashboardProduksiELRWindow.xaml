@@ -700,6 +700,12 @@
                     </TabItem>
 
                     <TabItem Header="Terima Box / Pallet">
+                        <DockPanel>
+                        <!-- footnote: what the coloured rows mean -->
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
+                            <Border Width="16" Height="16" Background="#E9D5FF" BorderBrush="#9333EA" BorderThickness="1" VerticalAlignment="Center"/>
+                            <TextBlock Text="  Spare part (box tidak penuh, sisa job)" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
+                        </StackPanel>
                         <DataGrid x:Name="dgvTerimaBox"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
@@ -709,8 +715,17 @@
                                   Background="Aquamarine" BorderThickness="0"
                                   MinRowHeight="38" FontSize="14"
                                   ColumnHeaderStyle="{StaticResource GridHeader}"
-                                  RowStyle="{StaticResource GridRow}"
                                   CellStyle="{StaticResource GridCell}">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource GridRow}">
+                                    <Style.Triggers>
+                                        <!-- spare part: box closed before it was full -->
+                                        <DataTrigger Binding="{Binding IsPartial}" Value="True">
+                                            <Setter Property="Background" Value="#E9D5FF"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <!-- Box: selectable + copyable (read-only TextBox); every other column is plain read-only text -->
                                 <DataGridTemplateColumn Header="Box" Width="1.2*" MinWidth="150">
@@ -739,7 +754,7 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Qty per Box" Binding="{Binding Qty}" Width="0.8*"/>
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="0.8*"/>
                                 <DataGridTextColumn Header="Jam Cetak" Binding="{Binding JamTutupBox}" Width="1.3*"/>
                                 <!-- Label: print result of this session; red when the label still has to be printed -->
                                 <DataGridTextColumn Header="Label"        Binding="{Binding LabelStatus}" Width="1.3*" MinWidth="200"
@@ -773,6 +788,7 @@
                                 <DataGridTextColumn Header="Jam Terima"   Binding="{Binding JamTerima}"   Width="1.3*"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        </DockPanel>
                     </TabItem>
                     <TabItem x:Name="tabWeb" Header="Tampilan Web">
                         <Grid>

@@ -311,7 +311,8 @@ namespace LineProductionWPF
                 "       ISNULL(bp.reprint_reason, N''), " +
                 "       ISNULL(b.checker_name, N''), " +
                 // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
-                "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0) " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
+                "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0), " +
+                "       b.is_partial " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
@@ -342,7 +343,8 @@ namespace LineProductionWPF
                     ReprintCount = Convert.ToInt32(r.GetValue(7)),
                     ReprintReason = r.GetString(8).Trim(),
                     CheckerName = r.GetString(9).Trim(),
-                    Qty = Convert.ToInt32(r.GetValue(10))
+                    Qty = Convert.ToInt32(r.GetValue(10)),
+                    IsPartial = Convert.ToBoolean(r.GetValue(11))
                 });
             }
             return list;
@@ -1007,8 +1009,11 @@ namespace LineProductionWPF
                     {
                         using var cmd = Command(con, tx,
                             "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial, " +
+                        // a leftover (partial) box keeps its real piece count, so box.qty_per_box = qty on the label
+                        "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                             "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                         cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
+                        cmd.Parameters.AddWithValue("@scans", scansInBox);
                         cmd.Parameters.AddWithValue("@checker",
                             string.IsNullOrWhiteSpace(checkerName) ? DBNull.Value : checkerName.Trim());
                         cmd.Parameters.AddWithValue("@box", boxId);
@@ -1245,8 +1250,11 @@ namespace LineProductionWPF
                 {
                     using var cmd = Command(con, tx,
                         "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial, " +
+                        // a leftover (partial) box keeps its real piece count, so box.qty_per_box = qty on the label
+                        "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                         "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                     cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
+                        cmd.Parameters.AddWithValue("@scans", scansInBox);
                     // The Checker on duty when the box closed, so Terima Box shows who is responsible even when the label
                     // never printed. A print later overwrites it with the Checker on the label, as before.
                     cmd.Parameters.AddWithValue("@checker",
@@ -1343,6 +1351,9 @@ namespace LineProductionWPF
         /// <summary>Pieces in the box = the qty printed on its label (a leftover / partial box holds fewer than qty per box).</summary>
         public int Qty { get; set; }
 
+        /// <summary>Box closed before it was full (leftover at the end of the job / row): a spare-part box, shown in its own colour.</summary>
+        public bool IsPartial { get; set; }
+
         /// <summary>Time the box was completed (last scan that closed the box), shown as HH:mm.</summary>
         public string JamTutupBox { get; set; } = "";
 
@@ -1380,7 +1391,7 @@ namespace LineProductionWPF
 
         public bool SameAs(ScannedBoxRow o) =>
             BoxSerial == o.BoxSerial && PartNumber == o.PartNumber && Model == o.Model &&
-            PosisiPart == o.PosisiPart && Qty == o.Qty && JamTutupBox == o.JamTutupBox &&
+            PosisiPart == o.PosisiPart && Qty == o.Qty && IsPartial == o.IsPartial && JamTutupBox == o.JamTutupBox &&
             Status == o.Status && JamTerima == o.JamTerima && LabelStatus == o.LabelStatus &&
             CheckerName == o.CheckerName;
     }
