@@ -67,7 +67,8 @@ namespace LineProductionWPF
             DateTime prodDate,
             string checkerName,
             bool askOnPaperMismatch = false,
-            bool qrModelPartNumber = false)
+            bool qrModelPartNumber = false,
+            bool sparePart = false)
         {
             LastPrinterName = null;
             try
@@ -103,7 +104,7 @@ namespace LineProductionWPF
 
                 var visual = BuildLabel(
                     customer, model, jobNo, partNumber, productName,
-                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber);
+                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart);
 
                 // If the printer's printable area is portrait (taller than wide),
                 // rotate the 90x60mm landscape label 90° so it fills the page without top/bottom whitespace.
@@ -191,7 +192,7 @@ namespace LineProductionWPF
             string customer, string model, string jobNo,
             string partNumber, string productName,
             int qtyPerBox, string boxSerial, string lineName, DateTime prodDate,
-            string checkerName, bool qrModelPartNumber = false)
+            string checkerName, bool qrModelPartNumber = false, bool sparePart = false)
         {
             var borderBrush = Brushes.Black;
             const double lineThickness = 1.5;
@@ -490,10 +491,19 @@ namespace LineProductionWPF
             Grid.SetColumn(lotBorder, 0);
             lotRowGrid.Children.Add(lotBorder);
 
-            // Right blank cell (for stamp / future use)
-            var blankCell = new Border();
-            Grid.SetColumn(blankCell, 1);
-            lotRowGrid.Children.Add(blankCell);
+            // Right cell: SP only when this is the schedule's marked final box (or a leftover box).
+            var spareCell = new Border();
+            if (sparePart)
+                spareCell.Child = new TextBlock
+                {
+                    Text = "SP",
+                    FontSize = 18,   // deliberately larger than the Lot # value
+                    FontWeight = FontWeights.ExtraBold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            Grid.SetColumn(spareCell, 1);
+            lotRowGrid.Children.Add(spareCell);
 
             Grid.SetRow(lotRowGrid, 1);
             col2Grid.Children.Add(lotRowGrid);
