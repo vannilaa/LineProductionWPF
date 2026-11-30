@@ -307,7 +307,8 @@ namespace LineProductionWPF
                     prodDate: box.ProdDate,
                     qrModelPartNumber: box.QrModelPartNumber,
                     checkerName: checker,
-                    askOnPaperMismatch: true);
+                    askOnPaperMismatch: true,
+                    sparePart: box.SparePart);
 
                 if (printResult != BoxLabelPrinter.PrintResult.Printed)
                 {
