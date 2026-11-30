@@ -89,12 +89,19 @@ namespace LineProductionWPF
                 if (!taken.Add((row.Barcode, row.Hour))) continue;
                 row.Actual = scans.TryGetValue((row.Barcode, row.Hour), out int n) ? n : 0;
             }
+            int RemainingTarget(string barcode, int hour)
+            {
+                int totalPlanned = jobs.Where(j => string.Equals(j.Barcode, barcode, StringComparison.OrdinalIgnoreCase)).Sum(j => j.Jumlah);
+                int scannedBefore = scans.Where(s => string.Equals(s.Key.Barcode, barcode, StringComparison.OrdinalIgnoreCase) && s.Key.Hour < hour).Sum(s => s.Value);
+                return Math.Max(0, totalPlanned - scannedBefore);
+            }
+
             foreach (var scan in scans.Where(s => s.Value > 0 && !taken.Contains((s.Key.Barcode, s.Key.Hour))))
             {
                 // part no longer in the schedule (row deleted): name from dbo.product
                 KanbanJob? job = jobs.FirstOrDefault(j => string.Equals(j.Barcode, scan.Key.Barcode, StringComparison.OrdinalIgnoreCase))
                                  ?? (scanProducts != null && scanProducts.TryGetValue(scan.Key.Barcode, out var p) ? p : null);
-                HourSlotRow extra = job != null ? NewRow(job, scan.Key.Hour, 0) : new HourSlotRow { Hour = scan.Key.Hour, Barcode = scan.Key.Barcode, PartNumber = scan.Key.Barcode };
+                HourSlotRow extra = job != null ? NewRow(job, scan.Key.Hour, RemainingTarget(scan.Key.Barcode, scan.Key.Hour)) : new HourSlotRow { Hour = scan.Key.Hour, Barcode = scan.Key.Barcode, PartNumber = scan.Key.Barcode };
                 extra.Urutan = 0;
                 extra.Actual = scan.Value;
                 extra.Note = "di luar rencana";
@@ -105,7 +112,7 @@ namespace LineProductionWPF
             if (today && current != null && !current.IsComplete &&
                 !rows.Any(r => r.Hour == now.Hour && string.Equals(r.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase)))
             {
-                HourSlotRow late = NewRow(current, now.Hour, 0);
+                HourSlotRow late = NewRow(current, now.Hour, RemainingTarget(current.Barcode, now.Hour));
                 late.Urutan = 0;
                 rows.Add(late);
             }

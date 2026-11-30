@@ -452,7 +452,11 @@ namespace LineProductionWPF
                     try
                     {
                         foreach (string code in SchedulerDb.GetBoxScans(_line.Id, _boxName))
+                        {
                             _scans.Add(code);
+                            if (!_scanHistory.Contains(code)) _scanHistory.Add(code);
+                        }
+                        _scanHistoryPosition = _scanHistory.Count;
                     }
                     catch { /* keep UI responsive if DB read fails */ }
                 }
