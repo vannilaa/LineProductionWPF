@@ -102,20 +102,6 @@ namespace LineProductionWPF
             };
         }
 
-        /// <summary>
-        /// No label printer chosen yet (first start on this PC): if exactly one printer has 90 × 60 mm paper, use and save it,
-        /// so the label printer never has to be the Windows default. With none or several, it stays as it is (Pengaturan).
-        /// </summary>
-        private void AutoPickLabelPrinter()
-        {
-            if (!string.IsNullOrEmpty(AppSettings.Current.PrinterName)) return;
-            var found = BoxLabelPrinter.FindLabelPrinters();
-            if (found.Count != 1) return;
-            AppSettings.Current.PrinterName = found[0];
-            AppSettings.Save();
-            txtStatus.Text = "Printer label box otomatis dipilih: " + found[0] + " (ubah di Pengaturan).";
-        }
-
         // ---------- Pengaturan (gear): Checker, printer, ESP COM ----------
         private void btnSettings_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
@@ -391,172 +377,12 @@ namespace LineProductionWPF
             }
         }
 
-        // ---------- display ----------
-        private void Render()
-        {
-            KanbanNumbers n = _tracker.Calculate(_jobs, DateTime.Now);
-
-            // the next job became current: the scan panel starts fresh
-            if (!ReferenceEquals(n.Current, _current) && (n.Current == null || _current == null || n.Current.Urutan != _current.Urutan))
-                ResetScanPanel();
-            _current = n.Current;
-            foreach (KanbanJob job in _jobs)
-            {
-                job.IsCurrent = _current != null &&
-                                job.Urutan == _current.Urutan &&
-                                job.Barcode == _current.Barcode;
-            }
-
-            // After a restart or a job change the panel shows what the database holds (also scans from other stations).
-            if (_syncBoxProgress && _current != null)
-            {
-                _scansInBox = _current.OpenBoxScans;
-                _boxName = _current.OpenBoxSerial;
-                _boxFull = false;
-                _boxCount = _current.CompletedBoxes;
-                _clearListTimer.Stop();
-                _scans.Clear();
-                if (!string.IsNullOrEmpty(_boxName) && _line != null)
-                {
-                    try
-                    {
-                        foreach (string code in SchedulerDb.GetBoxScans(_line.Id, _boxName))
-                        {
-                            _scans.Add(code);
-                            if (!_scanHistory.Contains(code)) _scanHistory.Add(code);
-                        }
-                        _scanHistoryPosition = _scanHistory.Count;
-                    }
-                    catch (Exception ex) { AppLog.Error("Render: box scans", ex); }   // keep UI responsive if DB read fails
-                }
-            }
-            _syncBoxProgress = false;
-
-            UpdateCustomer(_current?.Customer);
-            PartNomor.Text = _current?.PartNumber
-                             ?? (_line != null && _jobsRead && _jobs.Count == 0 ? "TIDAK ADA JADWAL HARI INI" : "-");
-            Posisi.Text = _current == null || string.IsNullOrWhiteSpace(_current.Posisi) ? "-" : _current.Posisi;
-            PartHeader.Text = _current == null || string.IsNullOrWhiteSpace(_current.Part) ? "-" : _current.Part;
-            Model.Text = _current == null || string.IsNullOrWhiteSpace(_current.Model) ? "-" : _current.Model;
-            bool hasJobNo = _current != null && !string.IsNullOrWhiteSpace(_current.JobNo) && _current.JobNo != "-";
-            JobNo.Text = hasJobNo ? _current!.JobNo : "";
-            JobNo.Visibility = hasJobNo ? Visibility.Visible : Visibility.Collapsed;
-            HeaderJobSeparator.Visibility = hasJobNo ? Visibility.Visible : Visibility.Collapsed;
-
-            txtTarget.Text = n.TargetJob.ToString();
-            txtTargetJam.Text = n.TargetDay.ToString();
-            txtActual.Text = n.ActualJob.ToString();
-            txtActualJam.Text = n.ActualDay.ToString();
-            txtCount.Text = n.CountJob.ToString();
-            txtCountJam.Text = n.CountDay.ToString();
-
-            UpdateSelisih(n.SelisihJob, n.SelisihSecondsJob, _current?.Target ?? 0);
-            UpdateScanCounters();
-
-            // the table: re-bind when the jobs list changed, otherwise only refresh the numbers
-            if (!ReferenceEquals(dgvSchedule.ItemsSource, _jobs)) dgvSchedule.ItemsSource = _jobs;
-            else dgvSchedule.Items.Refresh();
-
-            RenderHourly(DateTime.Now);
-        }
-
-        // Per-hour table: same rows as last time (only the numbers changed) = keep the rows so the scroll position stays.
-        private void RenderHourly(DateTime now)
-        {
-            List<HourSlotRow> rows = HourlyPlanBuilder.Build(_jobs, _hourlyScans, _current, _date, now, _scanProducts);
-            bool sameRows = rows.Count == _hourRows.Count && rows.Select(r => r.Key).SequenceEqual(_hourRows.Select(r => r.Key));
-            if (sameRows && ReferenceEquals(dgvHourly.ItemsSource, _hourRows))
-            {
-                for (int i = 0; i < rows.Count; i++) _hourRows[i].CopyValuesFrom(rows[i]);
-                dgvHourly.Items.Refresh();
-            }
-            else
-            {
-                _hourRows = rows;
-                dgvHourly.ItemsSource = _hourRows;
-            }
-        }
-
         // Customer name + logo of the current job. Render() runs every second, so only reload the logo file when the customer changes.
         private string? _customerShown;
-
-        private void UpdateCustomer(string? customer)
-        {
-            customer = (customer ?? "").Trim();
-            if (customer == _customerShown) return;
-            _customerShown = customer;
-
-            txtCustomer.Text = customer.Length == 0 ? "-" : customer;
-            var logo = CustomerLogo.LoadFromBytes(SchedulerDb.GetCustomerLogo(CustomerLogo.Keys(customer)));
-            imgCustomerLogo.Source = logo;
-            imgCustomerLogo.Visibility = logo == null ? Visibility.Collapsed : Visibility.Visible;
-        }
 
         // Median qty_per_box of the product master (DailyScheduler sql/006, 614 products with a box size): being this many
         // items behind turns the Selisih card fully red. Median rather than average: a few 480-pcs boxes pull the average to ~28.
         private const int SelisihRedAtItems = 12;
-
-        private void UpdateSelisih(int selisih, double selisihSeconds, int targetPerJam)
-        {
-            txtSelisih.Text = selisih.ToString();
-
-            // DIFFERENCE = how far the job is ahead (+) or behind (-) in time: what the scans are worth at this job's rate
-            // minus the working time elapsed, so it ticks every second. Frozen once the job is complete.
-            txtSelisihCaption.Text = "DIFFERENCE";
-            txtSelisihJam.Text = targetPerJam > 0 ? FormatMmSs(selisihSeconds) : "-";
-
-            Color color;
-            if (selisih > 0)
-                color = (Color)ColorConverter.ConvertFromString("#22C55E");   // green: ahead
-            else if (selisih == 0)
-                color = (Color)ColorConverter.ConvertFromString("#2563EB");   // blue: exactly on target
-            else
-            {
-                Color amber = (Color)ColorConverter.ConvertFromString("#F59E0B");
-                Color deepRed = (Color)ColorConverter.ConvertFromString("#DC2626");
-                double ratio = Math.Min(1.0, -selisih / (double)SelisihRedAtItems);
-                color = Blend(amber, deepRed, ratio);
-            }
-
-            bdSelisih.Background = new SolidColorBrush(color);
-
-            // text color follows the background
-            Brush textBrush = GetTextBrush(color);
-            txtSelisihTitle.Foreground = textBrush;
-            txtSelisih.Foreground = textBrush;
-            txtSelisihJam.Foreground = textBrush;
-            txtSelisihCaption.Foreground = textBrush;
-        }
-
-        // +mm:ss / -mm:ss (minutes keep growing past 59, e.g. -75:10)
-        private static string FormatMmSs(double seconds)
-        {
-            int total = (int)Math.Round(Math.Abs(seconds));
-            string sign = seconds > 0.5 ? "+" : seconds < -0.5 ? "-" : "";
-            return sign + (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
-        }
-
-        // Light backgrounds get black text, dark backgrounds get white text.
-        private static Brush GetTextBrush(Color background)
-        {
-            double brightness = 0.299 * background.R + 0.587 * background.G + 0.114 * background.B;
-            return brightness > 130 ? Brushes.Black : Brushes.White;
-        }
-
-        private static Color Blend(Color a, Color b, double t)
-        {
-            return Color.FromRgb(
-                (byte)(a.R + (b.R - a.R) * t),
-                (byte)(a.G + (b.G - a.G) * t),
-                (byte)(a.B + (b.B - a.B) * t));
-        }
-
-        private void UpdateClock()
-        {
-            DateTime now = DateTime.Now;
-            txtClockDate.Text = now.ToString("dd MMMM yyyy", CultureInfo.InvariantCulture);
-            txtClockTime.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        }
 
         // ---------- keep the cursor in the scan box ----------
         // ---------- auto-fit to any screen ----------
@@ -564,18 +390,6 @@ namespace LineProductionWPF
         // and rootGrid is given the window size divided by that scale, so the * rows/columns absorb the spare space
         // on the other axis instead of leaving black bars.
         private const double DesignWidth = 1366, DesignHeight = 768, MinScale = 0.7;
-
-        private void fitHost_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyFit(e.NewSize);
-
-        private void ApplyFit(Size host)
-        {
-            if (host.Width <= 0 || host.Height <= 0) return;
-            double s = Math.Max(MinScale, Math.Min(host.Width / DesignWidth, host.Height / DesignHeight));
-            scale.ScaleX = scale.ScaleY = s;
-            rootGrid.Width = host.Width / s;
-            rootGrid.Height = host.Height / s;
-            if (_web?.CoreWebView2 != null) _web.ZoomFactor = WebZoom * s;   // the web tab is a native window: it does not follow the transform, so zoom it by the same scale
-        }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
@@ -593,79 +407,6 @@ namespace LineProductionWPF
         private void btnKeluar_Click(object sender, RoutedEventArgs e)
         {
             Application.Current.Shutdown();
-        }
-
-        /// <summary>
-        /// Updates the Terima Box / Pallet grid from a database read. Rebuilt whenever any row differs
-        /// (new box, or a changed Status / Jam Terima once those come from the warehouse).
-        /// </summary>
-        private void SyncTerimaBoxRows(List<ScannedBoxRow> fresh)
-        {
-            // Printed according to the database (survives a restart, also when printed on another PC) -> "Tercetak".
-            // Otherwise this session's result (also covers a print whose database save is still running), else "Belum tercetak".
-            string printed = BoxLabelPrinter.Describe(BoxLabelPrinter.PrintResult.Printed);
-            foreach (var row in fresh)
-            {
-                if (row.PrintedInDb)
-                {
-                    if (row.ReprintCount > 0)
-                    {
-                        string reason = string.IsNullOrWhiteSpace(row.ReprintReason) ? "" : ": " + row.ReprintReason;
-                        row.LabelStatus = $"Cetak ulang #{row.ReprintCount}{reason}";
-                    }
-                    else
-                    {
-                        row.LabelStatus = printed;
-                    }
-                }
-                else
-                {
-                    row.LabelStatus = _labelStatus.TryGetValue(row.BoxSerial, out var st) ? st : "Belum tercetak";
-                }
-            }
-
-            bool same = fresh.Count == _terimaBoxRows.Count;
-            for (int i = 0; same && i < fresh.Count; i++)
-                same = fresh[i].SameAs(_terimaBoxRows[i]);
-            if (same) return;
-
-            _terimaBoxRows.Clear();
-            foreach (var row in fresh)
-                _terimaBoxRows.Add(row);
-        }
-
-        private void btnCetakUlang_Click(object sender, RoutedEventArgs e)
-        {
-            if (_line == null)
-            {
-                txtStatus.Text = "Pilih line terlebih dahulu.";
-                return;
-            }
-
-            // The serial starts empty; Up / Down in the serial field steps through the boxes, newest first (like the scan box).
-            var recentBoxes = _terimaBoxRows.Select(r => r.BoxSerial).Where(b => !string.IsNullOrWhiteSpace(b)).ToList();
-            _pickerOpen = true;
-            try
-            {
-                var dlg = new CetakUlangBoxWindow(_line.Id, recentBoxes) { Owner = this };
-                if (dlg.ShowDialog() == true && dlg.PrintedSerial != null)
-                {
-                    string ok = BoxLabelPrinter.Describe(BoxLabelPrinter.PrintResult.Printed);
-                    _labelStatus[dlg.PrintedSerial] = ok;
-                    foreach (var row in _terimaBoxRows)
-                        if (string.Equals(row.BoxSerial, dlg.PrintedSerial, StringComparison.OrdinalIgnoreCase))
-                            row.LabelStatus = ok;
-                    txtStatus.Text = dlg.LogError == null
-                        ? "Label box " + dlg.PrintedSerial + " berhasil dicetak."
-                        : "Label box " + dlg.PrintedSerial + " tercetak, tapi riwayat cetak gagal disimpan: " + dlg.LogError;
-                    _lastRead = DateTime.MinValue;   // re-read the grid (print_count changed)
-                }
-            }
-            finally
-            {
-                _pickerOpen = false;
-                txtScan.Focus();
-            }
         }
 
         protected override void OnClosed(EventArgs e)
