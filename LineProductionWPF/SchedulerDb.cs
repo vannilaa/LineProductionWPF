@@ -54,6 +54,7 @@ namespace LineProductionWPF
         public DateTime? AddedAt { get; set; }              // schedule_item.added_at: when this job was added to the schedule
         public TimeSpan? StartTime { get; set; }            // schedule_item.start_time: the Mulai picked by hand in DailyScheduler (null = Otomatis, after the job before it)
         public string OpenBoxSerial { get; set; } = "";     // name of the box that is being filled now ("" = no open box / no name)
+        public bool CetakBox { get; set; }                  // schedule_item.cetak_box: whether to auto-print box label when box closes
 
         // shown in the job table
         public int Count { get; set; }
@@ -111,6 +112,7 @@ namespace LineProductionWPF
         public string Message { get; init; } = "";
         public int CompletedBoxes { get; init; }    // closed boxes of the job after this scan
         public int ScansInOpenBox { get; init; }    // scans in the still-open box (0 right after a box closed)
+        public int ScansInBox { get; init; }        // total scans in the box this scan went into (also when it just closed)
         public string BoxSerial { get; init; } = "";   // name of the box THIS scan went into (also when it just closed), "" if it has none
         public bool Saved => Outcome == ScanOutcome.Saved;
     }
@@ -264,7 +266,7 @@ namespace LineProductionWPF
                 "SELECT TOP (1) " +
                 "  ISNULL(p.customer, N''), ISNULL(p.model, N''), ISNULL(p.job_no, N''), " +
                 "  COALESCE(p.part_number_code, p.part_number, b.barcode), ISNULL(p.product_name, N''), " +
-                "  ISNULL(b.qty_per_box, ISNULL(p.qty_per_box, 0)), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
+                "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
                 "  ISNULL(p.qr_model_part_number, 0) " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
@@ -482,7 +484,7 @@ namespace LineProductionWPF
                 "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, sc.last_at, " +
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.line_production_id = it.line_production_id " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
-                "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0) " +
+                "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0), it.cetak_box " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 "OUTER APPLY (SELECT COUNT(c.id) AS cnt, MAX(c.scanned_at) AS last_at " +
@@ -530,7 +532,8 @@ namespace LineProductionWPF
                     AddedAt = r.IsDBNull(23) ? null : r.GetDateTime(23),
                     StartTime = r.IsDBNull(24) ? null : r.GetTimeSpan(24),
                     ProductName = r.IsDBNull(25) ? "" : r.GetString(25).Trim(),
-                    QrModelPartNumber = Convert.ToBoolean(r.GetValue(26))
+                    QrModelPartNumber = Convert.ToBoolean(r.GetValue(26)),
+                    CetakBox = Convert.ToBoolean(r.GetValue(27))
                 });
             }
             return list;
@@ -981,6 +984,7 @@ namespace LineProductionWPF
                     Message = "Scan tersimpan. Box " + boxNumber + ": " + scansInBox + "/" + qtyPerBox + ".",
                     CompletedBoxes = completedBoxes,
                     ScansInOpenBox = scansInOpenBox,
+                    ScansInBox = scansInBox,
                     BoxSerial = boxSerial
                 };
             }
@@ -993,6 +997,28 @@ namespace LineProductionWPF
             {
                 return Reject(ScanOutcome.Busy, "Sistem sedang sibuk. Scan ulang item ini.");
             }
+        }
+        public static List<string> GetBoxScans(int lineProductionId, string boxSerial)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(boxSerial)) return result;
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = new SqlCommand(
+                "SELECT ps.serial " +
+                "FROM dbo.box b " +
+                "JOIN dbo.sticker_scan ss ON ss.box_id = b.id " +
+                "JOIN dbo.print_sticker ps ON ps.id = ss.print_sticker_id " +
+                "WHERE b.line_production_id = @lp AND b.serial = @serial " +
+                "ORDER BY ss.id", con);
+            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@serial", boxSerial);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (!r.IsDBNull(0)) result.Add(r.GetString(0));
+            }
+            return result;
         }
     }
 

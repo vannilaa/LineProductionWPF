@@ -538,7 +538,7 @@
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
 
-                                <!-- Actual = real scans in this hour. Hour over: green = target reached, red = below target. -->
+                                <!-- Actual = real scans in this hour. Hour over: green = ahead of target, blue = target reached, red = below target. -->
                                 <DataGridTemplateColumn Header="Actual" Width="1.1*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -548,8 +548,12 @@
                                                         <Style TargetType="Border">
                                                             <Setter Property="Background" Value="Transparent"/>
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding ActualKind}" Value="Ok">
+                                                                <DataTrigger Binding="{Binding ActualKind}" Value="Ahead">
                                                                     <Setter Property="Background" Value="#16A34A"/>
+                                                                    <Setter Property="TextElement.Foreground" Value="White"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding ActualKind}" Value="Ok">
+                                                                    <Setter Property="Background" Value="#2563EB"/>
                                                                     <Setter Property="TextElement.Foreground" Value="White"/>
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding ActualKind}" Value="Short">

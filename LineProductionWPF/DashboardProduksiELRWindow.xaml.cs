@@ -445,6 +445,17 @@ namespace LineProductionWPF
                 _boxName = _current.OpenBoxSerial;
                 _boxFull = false;
                 _boxCount = _current.CompletedBoxes;
+                _clearListTimer.Stop();
+                _scans.Clear();
+                if (!string.IsNullOrEmpty(_boxName) && _line != null)
+                {
+                    try
+                    {
+                        foreach (string code in SchedulerDb.GetBoxScans(_line.Id, _boxName))
+                            _scans.Add(code);
+                    }
+                    catch { /* keep UI responsive if DB read fails */ }
+                }
             }
             _syncBoxProgress = false;
 
@@ -632,7 +643,7 @@ namespace LineProductionWPF
                 string? autoPrintStatus = null;
                 bool labelMissing = false;
                 string? printLogError = null;
-                if (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 && !string.IsNullOrEmpty(result.BoxSerial))
+                if (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 && !string.IsNullOrEmpty(result.BoxSerial) && p.Job.CetakBox)
                 {
                     string checker = AppSettings.Current.CheckerFor(p.Line.Id);
                     var printResult = BoxLabelPrinter.Print(
@@ -642,7 +653,7 @@ namespace LineProductionWPF
                         // No part number on the product: the barcode, same as Cetak Ulang (LoadBoxForReprint), so both labels match.
                         partNumber: string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber,
                         productName: p.Job.ProductName,
-                        qtyPerBox: p.Job.QtyPerBox,
+                        qtyPerBox: result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
                         boxSerial: result.BoxSerial,
                         lineName: p.Line.Name,
                         prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses

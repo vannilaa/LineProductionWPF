@@ -101,12 +101,20 @@ namespace LineProductionWPF
                 rows.Add(extra);
             }
 
+            bool today = date.Date == now.Date;
+            if (today && current != null && !current.IsComplete &&
+                !rows.Any(r => r.Hour == now.Hour && string.Equals(r.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase)))
+            {
+                HourSlotRow late = NewRow(current, now.Hour, 0);
+                late.Urutan = 0;
+                rows.Add(late);
+            }
+
             // hour order; inside an hour: planned rows in schedule order, unplanned scans last
             rows = rows.Select((r, i) => (r, i))
                        .OrderBy(x => x.r.Hour).ThenBy(x => x.r.Urutan == 0 ? 1 : 0).ThenBy(x => x.i)
                        .Select(x => x.r).ToList();
 
-            bool today = date.Date == now.Date;
             int jam = 0, lastHour = -1;
             foreach (HourSlotRow row in rows)
             {
@@ -127,7 +135,7 @@ namespace LineProductionWPF
                                    string.Equals(row.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase) &&
                                    (row.Urutan == current.Urutan || row.Urutan == 0);
                 bool hourOver = date.Date < now.Date || (today && row.Hour < now.Hour);
-                row.ActualKind = !hourOver || row.Target <= 0 ? "" : row.Actual >= row.Target ? "Ok" : "Short";
+                row.ActualKind = !hourOver || row.Target <= 0 ? "" : row.Actual > row.Target ? "Ahead" : row.Actual == row.Target ? "Ok" : "Short";
             }
             return rows;
         }
