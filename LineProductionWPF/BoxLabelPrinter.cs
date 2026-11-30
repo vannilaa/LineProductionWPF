@@ -337,8 +337,8 @@ namespace LineProductionWPF
                     BorderThickness = new Thickness(0, 0, 0, lineThickness),
                     Padding = new Thickness(2)
                 };
-                // Q (~25% damage) with a 2-module blank margin: H would make the modules too small for a 203 dpi printer here.
-                var qrElement = MakeQrBitmap(partNumber.Trim(), margin: 0, QRCodeGenerator.ECCLevel.Q, quietModules: 2);
+                // Q (~25% damage) with a 1-module blank margin: H would make the modules too small for a 203 dpi printer here.
+                var qrElement = MakeQrBitmap(partNumber.Trim(), margin: 0, QRCodeGenerator.ECCLevel.Q, quietModules: 1);
                 qrElement.Width = 48;
                 qrElement.Height = 48;
                 qrTopBorder.Child = qrElement;
@@ -428,7 +428,7 @@ namespace LineProductionWPF
                 Padding = new Thickness(2)
             };
             string qrPayload = boxSerial.Length > 0 ? boxSerial : partNumber;
-            qrBorder.Child = MakeQrBitmap(qrPayload, margin: 0, QRCodeGenerator.ECCLevel.H, quietModules: 2);   // H: still reads with ~30% scratched / torn
+            qrBorder.Child = MakeQrBitmap(qrPayload, margin: 0, QRCodeGenerator.ECCLevel.H, quietModules: 1);   // H: still reads with ~30% scratched / torn
             Grid.SetColumn(qrBorder, 1);
             row2.Children.Add(qrBorder);
 
