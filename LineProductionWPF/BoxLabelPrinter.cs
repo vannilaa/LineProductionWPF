@@ -237,18 +237,17 @@ namespace LineProductionWPF
             grid.Children.Add(customerBorder);
 
             // ── Row 1: Model + Job No | Part Number + Product Name [| QR] ───────
+            // The left column has the same 0.28* width as the QTY / Prod Date column of row 2, so the vertical line
+            // runs straight from Model/Job No down to Prod Date. The rest (part number [+ QR]) lives in a nested grid.
             var row1 = new Grid();
+            row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.28, GridUnitType.Star) });
+            row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.72, GridUnitType.Star) });
+            var row1Right = new Grid();
+            row1Right.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (qrModelPartNumber)
-            {
-                row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.34, GridUnitType.Star) });
-                row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.66, GridUnitType.Star) });
-                row1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            }
-            else
-            {
-                row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.36, GridUnitType.Star) });
-                row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.64, GridUnitType.Star) });
-            }
+                row1Right.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(row1Right, 1);
+            row1.Children.Add(row1Right);
 
             var leftTopBorder = new Border
             {
@@ -327,8 +326,8 @@ namespace LineProductionWPF
                 });
             }
             rightTopBorder.Child = rightTopStack;
-            Grid.SetColumn(rightTopBorder, 1);
-            row1.Children.Add(rightTopBorder);
+            Grid.SetColumn(rightTopBorder, 0);
+            row1Right.Children.Add(rightTopBorder);
 
             if (qrModelPartNumber)
             {
@@ -338,12 +337,13 @@ namespace LineProductionWPF
                     BorderThickness = new Thickness(0, 0, 0, lineThickness),
                     Padding = new Thickness(2)
                 };
-                var qrElement = MakeQrBitmap(partNumber.Trim(), margin: 0, QRCodeGenerator.ECCLevel.M);
+                // Q (~25% damage) with a 2-module blank margin: H would make the modules too small for a 203 dpi printer here.
+                var qrElement = MakeQrBitmap(partNumber.Trim(), margin: 0, QRCodeGenerator.ECCLevel.Q, quietModules: 2);
                 qrElement.Width = 48;
                 qrElement.Height = 48;
                 qrTopBorder.Child = qrElement;
-                Grid.SetColumn(qrTopBorder, 2);
-                row1.Children.Add(qrTopBorder);
+                Grid.SetColumn(qrTopBorder, 1);
+                row1Right.Children.Add(qrTopBorder);
             }
 
             Grid.SetRow(row1, 1);
@@ -428,7 +428,7 @@ namespace LineProductionWPF
                 Padding = new Thickness(2)
             };
             string qrPayload = boxSerial.Length > 0 ? boxSerial : partNumber;
-            qrBorder.Child = MakeQrBitmap(qrPayload, margin: 0, QRCodeGenerator.ECCLevel.M);
+            qrBorder.Child = MakeQrBitmap(qrPayload, margin: 0, QRCodeGenerator.ECCLevel.H, quietModules: 2);   // H: still reads with ~30% scratched / torn
             Grid.SetColumn(qrBorder, 1);
             row2.Children.Add(qrBorder);
 
@@ -574,7 +574,8 @@ namespace LineProductionWPF
         /// QR code generated as an exact 1-bit/grayscale bitmap displayed with NearestNeighbor scaling,
         /// ensuring every module is a razor-sharp square with zero anti-aliasing blur.
         /// </summary>
-        private static FrameworkElement MakeQrBitmap(string text, double margin, QRCodeGenerator.ECCLevel level = QRCodeGenerator.ECCLevel.M)
+        private static FrameworkElement MakeQrBitmap(string text, double margin, QRCodeGenerator.ECCLevel level = QRCodeGenerator.ECCLevel.M,
+            int quietModules = 0)
         {
             var data = _qrGenerator.CreateQrCode(text, level);
             var m = data.ModuleMatrix;
@@ -593,15 +594,19 @@ namespace LineProductionWPF
 
             if (maxX < 0) return new Border();
 
-            int size = Math.Max(maxX - minX + 1, maxY - minY + 1);
+            // quietModules = white modules around the code (blank margin), so a smudge on a border line does not touch it
+            int code = Math.Max(maxX - minX + 1, maxY - minY + 1);
+            int size = code + 2 * quietModules;
             var raw = new byte[size * size];
             for (int y = 0; y < size; y++)
             {
-                int srcY = y + minY;
+                int srcY = y - quietModules + minY;
                 for (int x = 0; x < size; x++)
                 {
-                    int srcX = x + minX;
-                    bool dark = srcY < total && srcX < total && m[srcY][srcX];
+                    int srcX = x - quietModules + minX;
+                    bool dark = srcY >= minY && srcX >= minX && srcY < total && srcX < total
+                                && y >= quietModules && x >= quietModules && y < quietModules + code && x < quietModules + code
+                                && m[srcY][srcX];
                     raw[y * size + x] = dark ? (byte)0 : (byte)255;
                 }
             }
