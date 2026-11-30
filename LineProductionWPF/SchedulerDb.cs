@@ -55,6 +55,7 @@ namespace LineProductionWPF
         public TimeSpan? StartTime { get; set; }            // schedule_item.start_time: the Mulai picked by hand in DailyScheduler (null = Otomatis, after the job before it)
         public string OpenBoxSerial { get; set; } = "";     // name of the box that is being filled now ("" = no open box / no name)
         public bool CetakBox { get; set; }                  // schedule_item.cetak_box: whether to auto-print box label when box closes
+        public bool IsSparePart { get; set; }               // schedule_item.is_spare_part: mark this row's final box SP
 
         // shown in the job table
         public int Count { get; set; }
@@ -472,7 +473,7 @@ namespace LineProductionWPF
             // its stickers, as before. Boxes stay per barcode (ASSUMPTION, see RecordStickerScan).
             cmd.CommandText =
                 "WITH items AS ( " +
-                "  SELECT i.urutan, i.barcode, i.jumlah, s.tanggal, s.line_production_id, s.created_at, s.version, i.added_at, i.start_time, i.cetak_box, " +
+                "  SELECT i.urutan, i.barcode, i.jumlah, s.tanggal, s.line_production_id, s.created_at, s.version, i.added_at, i.start_time, i.cetak_box, i.is_spare_part, " +
                 "         SUM(i.jumlah) OVER (PARTITION BY i.barcode ORDER BY i.urutan ROWS UNBOUNDED PRECEDING) - i.jumlah AS first_off, " +
                 "         CAST(ROW_NUMBER() OVER (PARTITION BY i.barcode ORDER BY i.urutan) AS INT) AS occurrence, " +
                 "         COUNT(*) OVER (PARTITION BY i.barcode) AS same_rows, " +
@@ -492,7 +493,7 @@ namespace LineProductionWPF
                 "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, sc.last_at, " +
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.line_production_id = it.line_production_id " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
-                "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0), it.cetak_box " +
+                "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 "OUTER APPLY (SELECT COUNT(c.id) AS cnt, MAX(c.scanned_at) AS last_at " +
@@ -541,7 +542,8 @@ namespace LineProductionWPF
                     StartTime = r.IsDBNull(24) ? null : r.GetTimeSpan(24),
                     ProductName = r.IsDBNull(25) ? "" : r.GetString(25).Trim(),
                     QrModelPartNumber = Convert.ToBoolean(r.GetValue(26)),
-                    CetakBox = Convert.ToBoolean(r.GetValue(27))
+                    CetakBox = Convert.ToBoolean(r.GetValue(27)),
+                    IsSparePart = Convert.ToBoolean(r.GetValue(28))
                 });
             }
             return list;
@@ -804,7 +806,7 @@ namespace LineProductionWPF
         /// </summary>
         public static ScanResult RecordManualScan(DateTime tanggal, int lineProductionId, string jobBarcode,
             string model, string partNumber, string enteredBarcode,
-            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null)
+            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null, bool isSparePart = false)
         {
             jobBarcode = (jobBarcode ?? "").Trim();
             if (!string.Equals(jobBarcode, (enteredBarcode ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
@@ -1019,11 +1021,11 @@ namespace LineProductionWPF
                     if (closeBox)
                     {
                         using var cmd = Command(con, tx,
-                            "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @partial, " +
+                            "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @sparePart, " +
                         // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
                         "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                             "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
-                        cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
+                        cmd.Parameters.AddWithValue("@sparePart", sparePart);
                         cmd.Parameters.AddWithValue("@scans", scansInBox);
                         cmd.Parameters.AddWithValue("@checker",
                             string.IsNullOrWhiteSpace(checkerName) ? DBNull.Value : checkerName.Trim());
@@ -1257,6 +1259,7 @@ namespace LineProductionWPF
                 // next row of the same barcode starts a fresh box. To bring the carry-over back, drop "|| rowComplete".
                 bool rowComplete = rowBefore + 1 >= rowQuantity;
                 bool closeBox = scansInBox >= qtyPerBox || jobComplete || rowComplete;
+                bool sparePart = scansInBox < qtyPerBox || (rowComplete && isSparePart);
                 if (closeBox)
                 {
                     using var cmd = Command(con, tx,
