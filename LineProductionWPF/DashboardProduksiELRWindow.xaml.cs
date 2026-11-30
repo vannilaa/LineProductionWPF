@@ -630,7 +630,7 @@ namespace LineProductionWPF
                 string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
                 ScanResult result = await Task.Run(() => manual
                     ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty)
+                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
                     : SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart));
 
