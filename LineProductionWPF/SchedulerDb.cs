@@ -256,7 +256,8 @@ namespace LineProductionWPF
             string BoxSerial,
             string LineName,
             DateTime ProdDate,
-            bool QrModelPartNumber);
+            bool QrModelPartNumber,
+            bool SparePart);
 
         public static BoxLabelData? LoadBoxForReprint(string boxSerial, int lineProductionId)
         {
@@ -271,7 +272,7 @@ namespace LineProductionWPF
                 "  ISNULL(p.customer, N''), ISNULL(p.model, N''), ISNULL(p.job_no, N''), " +
                 "  COALESCE(p.part_number_code, p.part_number, b.barcode), ISNULL(p.product_name, N''), " +
                 "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
-                "  ISNULL(p.qr_model_part_number, 0) " +
+                "  ISNULL(p.qr_model_part_number, 0), b.spare_part " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "LEFT JOIN dbo.line_production lp ON lp.id = b.line_production_id " +
@@ -291,7 +292,8 @@ namespace LineProductionWPF
                 BoxSerial: r.GetString(6).Trim(),
                 LineName: r.GetString(7).Trim(),
                 ProdDate: r.GetDateTime(8),
-                QrModelPartNumber: Convert.ToBoolean(r.GetValue(9)));
+                QrModelPartNumber: Convert.ToBoolean(r.GetValue(9)),
+                SparePart: Convert.ToBoolean(r.GetValue(10)));
         }
 
         public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, int lineProductionId)
