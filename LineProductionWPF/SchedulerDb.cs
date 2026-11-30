@@ -309,7 +309,9 @@ namespace LineProductionWPF
                 "       b.print_count, " +
                 "       ISNULL(bp.reprint_count, 0), " +
                 "       ISNULL(bp.reprint_reason, N''), " +
-                "       ISNULL(b.checker_name, N'') " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
+                "       ISNULL(b.checker_name, N''), " +
+                // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
+                "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0) " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
@@ -339,7 +341,8 @@ namespace LineProductionWPF
                     PrintedInDb = printCount > 0,
                     ReprintCount = Convert.ToInt32(r.GetValue(7)),
                     ReprintReason = r.GetString(8).Trim(),
-                    CheckerName = r.GetString(9).Trim()
+                    CheckerName = r.GetString(9).Trim(),
+                    Qty = Convert.ToInt32(r.GetValue(10))
                 });
             }
             return list;
@@ -1337,6 +1340,9 @@ namespace LineProductionWPF
         /// <summary>Posisi + Part joined (mirrors KanbanJob.PosisiPart).</summary>
         public string PosisiPart { get; set; } = "";
 
+        /// <summary>Pieces in the box = the qty printed on its label (a leftover / partial box holds fewer than qty per box).</summary>
+        public int Qty { get; set; }
+
         /// <summary>Time the box was completed (last scan that closed the box), shown as HH:mm.</summary>
         public string JamTutupBox { get; set; } = "";
 
@@ -1374,7 +1380,7 @@ namespace LineProductionWPF
 
         public bool SameAs(ScannedBoxRow o) =>
             BoxSerial == o.BoxSerial && PartNumber == o.PartNumber && Model == o.Model &&
-            PosisiPart == o.PosisiPart && JamTutupBox == o.JamTutupBox &&
+            PosisiPart == o.PosisiPart && Qty == o.Qty && JamTutupBox == o.JamTutupBox &&
             Status == o.Status && JamTerima == o.JamTerima && LabelStatus == o.LabelStatus &&
             CheckerName == o.CheckerName;
     }

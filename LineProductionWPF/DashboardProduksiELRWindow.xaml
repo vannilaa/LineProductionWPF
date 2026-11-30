@@ -739,6 +739,7 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
+                                <DataGridTextColumn Header="Qty per Box" Binding="{Binding Qty}" Width="0.8*"/>
                                 <DataGridTextColumn Header="Jam Cetak" Binding="{Binding JamTutupBox}" Width="1.3*"/>
                                 <!-- Label: print result of this session; red when the label still has to be printed -->
                                 <DataGridTextColumn Header="Label"        Binding="{Binding LabelStatus}" Width="1.3*" MinWidth="200"
