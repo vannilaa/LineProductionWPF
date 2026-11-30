@@ -611,7 +611,9 @@ namespace LineProductionWPF
 
         private async Task SaveScan(PendingScan p)
         {
-            if (IsActive(p) && _allScanned.Contains(p.Code))
+            // Manual entry "[model];[partnumber];[barcode]" (no stickers printed): the same text is entered for every SAP pack.
+            bool manual = SchedulerDb.TryParseManualEntry(p.Code, out string mModel, out string mPart, out string mBarcode);
+            if (!manual && IsActive(p) && _allScanned.Contains(p.Code))
             {
                 const string warning = "Item ini sudah discan pada sesi ini.";
                 txtStatus.Text = "PERINGATAN: " + warning;
@@ -626,8 +628,10 @@ namespace LineProductionWPF
                 // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
                 // (and the planned total that closes the last partial box) belongs to the whole barcode.
                 string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
-                ScanResult result = await Task.Run(() =>
-                    SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
+                ScanResult result = await Task.Run(() => manual
+                    ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
+                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty)
+                    : SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty));
 
                 if (!result.Saved)
@@ -647,8 +651,12 @@ namespace LineProductionWPF
                 string? autoPrintStatus = null;
                 bool labelMissing = false;
                 string? printLogError = null;
-                if (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 && !string.IsNullOrEmpty(result.BoxSerial) && p.Job.CetakBox)
+                IReadOnlyList<string> closedBoxes = result.ClosedBoxSerials
+                    ?? (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 ? new[] { result.BoxSerial } : Array.Empty<string>());
+                var closedLabelStatus = new Dictionary<string, string>();
+                foreach (string closedSerial in closedBoxes)
                 {
+                    if (string.IsNullOrEmpty(closedSerial) || !p.Job.CetakBox) continue;
                     string checker = AppSettings.Current.CheckerFor(p.Line.Id);
                     var printResult = BoxLabelPrinter.Print(
                         customer: p.Job.Customer,
@@ -657,20 +665,23 @@ namespace LineProductionWPF
                         // No part number on the product: the barcode, same as Cetak Ulang (LoadBoxForReprint), so both labels match.
                         partNumber: string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber,
                         productName: p.Job.ProductName,
-                        qtyPerBox: result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        boxSerial: result.BoxSerial,
+                        // A box closed before the last one of a manual entry is a full box.
+                        qtyPerBox: closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
+                        boxSerial: closedSerial,
                         lineName: p.Line.Name,
                         prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses
                         checkerName: checker,
                         qrModelPartNumber: p.Job.QrModelPartNumber);
                     autoPrintStatus = BoxLabelPrinter.Describe(printResult);
-                    labelMissing = printResult != BoxLabelPrinter.PrintResult.Printed;
-                    _labelStatus[result.BoxSerial] = autoPrintStatus;
-                    if (labelMissing) System.Media.SystemSounds.Exclamation.Play();
+                    bool thisMissing = printResult != BoxLabelPrinter.PrintResult.Printed;
+                    labelMissing |= thisMissing;
+                    _labelStatus[closedSerial] = autoPrintStatus;
+                    closedLabelStatus[closedSerial] = autoPrintStatus;
+                    if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
                     else
                     {
                         // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
-                        string serial = result.BoxSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
+                        string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
                         int lineId = p.Line.Id;
                         try { await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null)); }
                         catch (Exception ex) { printLogError = ex.Message; }
@@ -680,7 +691,7 @@ namespace LineProductionWPF
                 // The job may have changed during the database call: the scan is saved, but this panel is another job's.
                 if (!IsActive(p)) return;
 
-                _allScanned.Add(p.Code);
+                if (!manual) _allScanned.Add(p.Code);
                 _scanHistory.Add(p.Code);
                 _scanHistoryPosition = _scanHistory.Count;
                 _scanHistoryDraft = "";
@@ -691,8 +702,9 @@ namespace LineProductionWPF
                     _clearListTimer.Stop();
                     _scans.Clear();
                 }
-                _scans.Add(p.Code);
-                lstScans.ScrollIntoView(p.Code);
+                string listText = manual ? p.Code + "  (x" + result.ItemsSaved + ")" : p.Code;
+                _scans.Add(listText);
+                lstScans.ScrollIntoView(listText);
 
                 // The database is authoritative: a box holds qty_per_box individual sticker scans.
                 _scansInBox = result.ScansInOpenBox;
@@ -703,20 +715,22 @@ namespace LineProductionWPF
                 // A box was just completed: the list on screen is emptied after a short hold (so the last scan stays visible
                 // for a moment) and the next box starts with a clean list.
                 // Only the visible list is cleared; _allScanned (the "already scanned this session" check) is kept.
-                if (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0)
+                if (closedBoxes.Count > 0)
                 {
                     _clearListTimer.Stop();
                     _clearListTimer.Start();
-
+                }
+                foreach (string closedSerial in closedBoxes)
+                {
                     // Add the completed box to the Terima Box / Pallet grid.
                     _terimaBoxRows.Insert(0, new ScannedBoxRow
                     {
-                        BoxSerial = result.BoxSerial,
+                        BoxSerial = closedSerial,
                         PartNumber = p.Job.PartNumber,
                         Model = p.Job.Model,
                         PosisiPart = p.Job.PosisiPart,
                         JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
-                        LabelStatus = autoPrintStatus ?? "",
+                        LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
                         CheckerName = checkerOnDuty,
                         // Status defaults to "Belum scan WHS"; JamTerima left blank.
                     });
