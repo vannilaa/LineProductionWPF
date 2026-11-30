@@ -312,7 +312,7 @@ namespace LineProductionWPF
                 "       ISNULL(b.checker_name, N''), " +
                 // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
                 "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0), " +
-                "       b.is_partial " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
+                "       b.spare_part " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
@@ -344,7 +344,7 @@ namespace LineProductionWPF
                     ReprintReason = r.GetString(8).Trim(),
                     CheckerName = r.GetString(9).Trim(),
                     Qty = Convert.ToInt32(r.GetValue(10)),
-                    IsPartial = Convert.ToBoolean(r.GetValue(11))
+                    IsSparePart = Convert.ToBoolean(r.GetValue(11))
                 });
             }
             return list;
@@ -1019,8 +1019,8 @@ namespace LineProductionWPF
                     if (closeBox)
                     {
                         using var cmd = Command(con, tx,
-                            "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial, " +
-                        // a leftover (partial) box keeps its real piece count, so box.qty_per_box = qty on the label
+                            "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @partial, " +
+                        // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
                         "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                             "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                         cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
@@ -1081,15 +1081,15 @@ namespace LineProductionWPF
         /// Records a scan only when the exact serial belongs to a sticker printed for this date,
         /// production line and scheduled product. A sticker can be scanned only once.
         /// The scan is assigned to the open box of the job (a new box is opened when needed); a box is closed
-        /// when it holds qtyPerBox scans, or when the job reaches its planned quantity (then it is marked partial).
+        /// when it holds qtyPerBox scans, or when the job reaches its planned quantity (then it is marked spare part).
         /// All scans of one job are serialised with an application lock, so several scan stations can work on the
         /// same job without deadlocks or two stations opening the same box number.
         ///
         /// SAME BARCODE IN MORE THAN ONE ROW of the schedule: <paramref name="plannedQuantity"/> is the planned quantity of
         /// ALL rows with this barcode, and the sticker must be inside this row's number range (rowFirstNo..rowLastNo,
         /// rowQuantity = this row's Jumlah). ASSUMPTION - REVISIT LATER: boxes belong to the barcode, not to the row, so
-        /// a partly filled box at the end of a row is NOT closed; the next row's scans keep filling it. Only the last
-        /// piece of the whole barcode closes a partial box. (Same assumption as DailyScheduler, MainWindow.StickerNumberOffset.)
+        /// a spare-part box at the end of a row is NOT closed; the next row's scans keep filling it. Only the last
+        /// piece of the whole barcode closes a spare-part box. (Same assumption as DailyScheduler, MainWindow.StickerNumberOffset.)
         /// </summary>
         public static ScanResult RecordStickerScan(DateTime tanggal, int lineProductionId, string barcode, string serial,
             int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null)
@@ -1244,7 +1244,7 @@ namespace LineProductionWPF
                     cmd.ExecuteNonQuery();
                 }
 
-                // 7. Close the box when it is full, or when this was the last piece of the job (partial box).
+                // 7. Close the box when it is full, or when this was the last piece of the job (spare-part box).
                 int scansInBox;
                 using (var cmd = Command(con, tx, "SELECT COUNT(*) FROM sticker_scan WHERE box_id = @box"))
                 {
@@ -1253,15 +1253,15 @@ namespace LineProductionWPF
                 }
 
                 bool jobComplete = totalBefore + 1 >= plannedQuantity;
-                // Spare-box carry-over DISABLED for now: a partly filled box is also closed at the end of this ROW, so the
+                // Spare-box carry-over DISABLED for now: a spare-part box is also closed at the end of this ROW, so the
                 // next row of the same barcode starts a fresh box. To bring the carry-over back, drop "|| rowComplete".
                 bool rowComplete = rowBefore + 1 >= rowQuantity;
                 bool closeBox = scansInBox >= qtyPerBox || jobComplete || rowComplete;
                 if (closeBox)
                 {
                     using var cmd = Command(con, tx,
-                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), is_partial = @partial, " +
-                        // a leftover (partial) box keeps its real piece count, so box.qty_per_box = qty on the label
+                        "UPDATE dbo.box SET closed_at = SYSDATETIME(), spare_part = @partial, " +
+                        // a leftover (spare part) box keeps its real piece count, so box.qty_per_box = qty on the label
                         "qty_per_box = CASE WHEN @partial = 1 THEN @scans ELSE qty_per_box END, " +
                         "checker_name = COALESCE(checker_name, @checker) WHERE id = @box");
                     cmd.Parameters.AddWithValue("@partial", scansInBox < qtyPerBox);
@@ -1359,11 +1359,11 @@ namespace LineProductionWPF
         /// <summary>Posisi + Part joined (mirrors KanbanJob.PosisiPart).</summary>
         public string PosisiPart { get; set; } = "";
 
-        /// <summary>Pieces in the box = the qty printed on its label (a leftover / partial box holds fewer than qty per box).</summary>
+        /// <summary>Pieces in the box = the qty printed on its label (a leftover / spare-part box holds fewer than qty per box).</summary>
         public int Qty { get; set; }
 
         /// <summary>Box closed before it was full (leftover at the end of the job / row): a spare-part box, shown in its own colour.</summary>
-        public bool IsPartial { get; set; }
+        public bool IsSparePart { get; set; }
 
         /// <summary>Time the box was completed (last scan that closed the box), shown as HH:mm.</summary>
         public string JamTutupBox { get; set; } = "";
@@ -1402,7 +1402,7 @@ namespace LineProductionWPF
 
         public bool SameAs(ScannedBoxRow o) =>
             BoxSerial == o.BoxSerial && PartNumber == o.PartNumber && Model == o.Model &&
-            PosisiPart == o.PosisiPart && Qty == o.Qty && IsPartial == o.IsPartial && JamTutupBox == o.JamTutupBox &&
+            PosisiPart == o.PosisiPart && Qty == o.Qty && IsSparePart == o.IsSparePart && JamTutupBox == o.JamTutupBox &&
             Status == o.Status && JamTerima == o.JamTerima && LabelStatus == o.LabelStatus &&
             CheckerName == o.CheckerName;
     }
