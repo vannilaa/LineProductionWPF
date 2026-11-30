@@ -720,7 +720,7 @@
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource GridRow}">
                                     <Style.Triggers>
                                         <!-- spare part: box closed before it was full -->
-                                        <DataTrigger Binding="{Binding IsPartial}" Value="True">
+                                        <DataTrigger Binding="{Binding IsSparePart}" Value="True">
                                             <Setter Property="Background" Value="#E9D5FF"/>
                                         </DataTrigger>
                                     </Style.Triggers>
