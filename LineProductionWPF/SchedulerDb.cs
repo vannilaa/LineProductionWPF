@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text;
 using Microsoft.Data.SqlClient;
 
@@ -727,6 +727,34 @@ namespace LineProductionWPF
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             cmd.Parameters.AddWithValue("@lp", lineProductionId);
             cmd.Parameters.AddWithValue("@barcode", barcode);
+        }
+
+        /// <summary>
+        /// Looks up the logo bytes for any of the candidate customer keys in dbo.Customer.
+        /// Returns null if the table doesn't exist, no row matches, or Logo is NULL.
+        /// </summary>
+        public static byte[]? GetCustomerLogo(IEnumerable<string> customerKeys)
+        {
+            try
+            {
+                using var con = new SqlConnection(ConnectionString);
+                con.Open();
+                using var cmd = con.CreateCommand();
+                cmd.CommandText = "SELECT logo FROM dbo.customer_logo WHERE customer_key = @key;";
+                var param = cmd.Parameters.Add("@key", System.Data.SqlDbType.NVarChar, 200);
+                foreach (string key in customerKeys)
+                {
+                    param.Value = key;
+                    object? result = cmd.ExecuteScalar();
+                    if (result is byte[] bytes && bytes.Length > 0)
+                        return bytes;
+                }
+            }
+            catch
+            {
+                // Table not yet migrated or DB unreachable: returns null.
+            }
+            return null;
         }
 
         private static ScanResult Reject(ScanOutcome outcome, string message) =>

@@ -1,20 +1,16 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Windows;
 using System.Windows.Media.Imaging;
 
 namespace LineProductionWPF
 {
     /// <summary>
-    /// Finds the logo of a customer in the "Logos" folder next to the .exe.
-    /// The file name is made from the customer name in the product table, see <see cref="KeyFor"/>:
-    ///   PT. ASTRA DAIHATSU MOTOR  ->  Logos\astra-daihatsu-motor.ico   (or .png)
-    /// A missing file is not an error: the dashboard just shows the customer name without a logo.
+    /// Normalizes customer names into keys (see <see cref="KeyFor"/>) and decodes logo bytes from SQL.
+    ///   PT. ASTRA DAIHATSU MOTOR  ->  astra-daihatsu-motor
     /// </summary>
     public static class CustomerLogo
     {
-        public static string Folder => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logos");
-
-        private static readonly string[] Extensions = { ".ico", ".png" };
 
         /// <summary>
         /// "PT. HINO MOTOR MANUFACTURING IND." -> "hino-motor-manufacturing-ind".
@@ -29,24 +25,23 @@ namespace LineProductionWPF
             return s.ToLowerInvariant();
         }
 
-        /// <summary>The logo, or null when the customer is empty or no (readable) file exists.</summary>
-        public static BitmapSource? Load(string? customer)
+        /// <summary>Decodes logo bytes (e.g. from SQL VARBINARY) or returns null if empty/invalid.</summary>
+        public static BitmapSource? LoadFromBytes(byte[]? bytes)
         {
-            foreach (string key in Keys(customer))
+            if (bytes == null || bytes.Length == 0) return null;
+            try
             {
-                foreach (string ext in Extensions)
-                {
-                    string path = Path.Combine(Folder, key + ext);
-                    if (!File.Exists(path)) continue;
-                    BitmapSource? logo = Decode(path);
-                    if (logo != null) return logo;
-                }
+                using var stream = new MemoryStream(bytes, writable: false);
+                return DecodeStream(stream);
             }
-            return null;
+            catch
+            {
+                return null;
+            }
         }
 
         // "PT. FUJISEAT INDONESIA / TBINA" tries fujiseat-indonesia-tbina first, then fujiseat-indonesia.
-        private static IEnumerable<string> Keys(string? customer)
+        public static IEnumerable<string> Keys(string? customer)
         {
             if (string.IsNullOrWhiteSpace(customer)) yield break;
 
@@ -62,20 +57,12 @@ namespace LineProductionWPF
         }
 
         // An .ico holds several sizes; take the biggest so the logo stays sharp.
-        private static BitmapSource? Decode(string path)
+        private static BitmapSource? DecodeStream(Stream stream)
         {
-            try
-            {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                BitmapDecoder decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                BitmapFrame frame = decoder.Frames.OrderByDescending(f => f.PixelWidth * f.PixelHeight).First();
-                if (frame.CanFreeze) frame.Freeze();
-                return frame;
-            }
-            catch
-            {
-                return null;   // damaged or unsupported file: show no logo
-            }
+            BitmapDecoder decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            BitmapFrame frame = decoder.Frames.OrderByDescending(f => f.PixelWidth * f.PixelHeight).First();
+            if (frame.CanFreeze) frame.Freeze();
+            return frame;
         }
     }
 }

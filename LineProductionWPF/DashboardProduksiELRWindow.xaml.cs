@@ -503,7 +503,7 @@ namespace LineProductionWPF
             _customerShown = customer;
 
             txtCustomer.Text = customer.Length == 0 ? "-" : customer;
-            var logo = CustomerLogo.Load(customer);
+            var logo = CustomerLogo.LoadFromBytes(SchedulerDb.GetCustomerLogo(CustomerLogo.Keys(customer)));
             imgCustomerLogo.Source = logo;
             imgCustomerLogo.Visibility = logo == null ? Visibility.Collapsed : Visibility.Visible;
         }
