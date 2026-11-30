@@ -798,7 +798,7 @@ namespace LineProductionWPF
         /// a normal sticker_scan in the open box, so counts, boxes, labels and reports work exactly as with printed stickers.
         /// Rules: model / part number / barcode must match the product of the active job; refused when real stickers were
         /// already printed for this job (then the stickers must be scanned); refused when the remaining quantity of the row
-        /// is smaller than persap (nothing is saved). Everything runs in one transaction under the same job lock.
+        /// is smaller than persap: only what is left is saved (the last pack of the job is short) and the message says so. Everything runs in one transaction under the same job lock.
         /// <see cref="ScanResult.ClosedBoxSerials"/> lists every box that closed during this entry (one entry can fill a
         /// box and start the next one).
         /// </summary>
@@ -883,9 +883,8 @@ namespace LineProductionWPF
                 int room = Math.Min(plannedQuantity - totalBefore, rowQuantity - rowBefore);
                 if (room <= 0)
                     return Reject(ScanOutcome.JobFull, "Jumlah scan untuk job ini sudah mencapai jumlah rencana.");
-                if (room < persap)
-                    return Reject(ScanOutcome.JobFull,
-                        "Sisa job tinggal " + room + " pcs, tapi 1 input manual = " + persap + " pcs (per SAP). Scan tidak disimpan.");
+                // Last pack of the job is short: save only what is left (closes the job and its leftover box).
+                int count = Math.Min(persap, room);
 
                 // 5. Free sticker numbers inside this row's range.
                 var used = new HashSet<int>();
@@ -899,10 +898,10 @@ namespace LineProductionWPF
                     using var reader = cmd.ExecuteReader();
                     while (reader.Read()) used.Add(Convert.ToInt32(reader.GetValue(0)));
                 }
-                var numbers = new List<int>(persap);
-                for (long n = rowFirstNo; numbers.Count < persap && n <= rowLastNo; n++)
+                var numbers = new List<int>(count);
+                for (long n = rowFirstNo; numbers.Count < count && n <= rowLastNo; n++)
                     if (!used.Contains((int)n)) numbers.Add((int)n);
-                if (numbers.Count < persap)
+                if (numbers.Count < count)
                     return Reject(ScanOutcome.JobFull, "Nomor stiker untuk baris job ini sudah habis. Scan tidak disimpan.");
 
                 // 6. One print_job (printer 'MANUAL') for this entry, so the generated stickers can be told apart.
@@ -918,7 +917,7 @@ namespace LineProductionWPF
                     AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
                     cmd.Parameters.AddWithValue("@pn", productPartNumber);
                     cmd.Parameters.AddWithValue("@model", (model ?? "").Trim());
-                    cmd.Parameters.AddWithValue("@count", persap);
+                    cmd.Parameters.AddWithValue("@count", count);
                     cmd.Parameters.AddWithValue("@user", Environment.UserName);
                     cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
                     jobId = Convert.ToInt32(cmd.ExecuteScalar());
@@ -1048,12 +1047,15 @@ namespace LineProductionWPF
                 return new ScanResult
                 {
                     Outcome = ScanOutcome.Saved,
-                    Message = "Input manual tersimpan: " + persap + " pcs (per SAP). Box " + boxNumber + ": " + scansInBox + "/" + qtyPerBox + ".",
+                    Message = (count < persap
+                                  ? "Input manual: hanya " + count + " pcs disimpan (sisa job), bukan " + persap + "."
+                                  : "Input manual tersimpan: " + persap + " pcs (per SAP).") +
+                              " Box " + boxNumber + ": " + scansInBox + "/" + qtyPerBox + ".",
                     CompletedBoxes = completedBoxes,
                     ScansInOpenBox = closeBox ? 0 : scansInBox,
                     ScansInBox = scansInBox,
                     BoxSerial = boxSerial,
-                    ItemsSaved = persap,
+                    ItemsSaved = count,
                     ClosedBoxSerials = closedSerials
                 };
             }
