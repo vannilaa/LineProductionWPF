@@ -330,7 +330,7 @@
                     </Grid>
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                        <Button Content="Kendala" Style="{StaticResource HeaderButton}"/>
+                        <Button Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
