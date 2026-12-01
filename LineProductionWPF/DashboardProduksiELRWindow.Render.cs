@@ -109,6 +109,7 @@ namespace LineProductionWPF
         private void RenderHourly(DateTime now)
         {
             List<HourSlotRow> rows = HourlyPlanBuilder.Build(_jobs, _hourlyScans, _current, _date, now, _scanProducts);
+            AssignNotes(rows);
             bool sameRows = rows.Count == _hourRows.Count && rows.Select(r => r.Key).SequenceEqual(_hourRows.Select(r => r.Key));
             if (sameRows && ReferenceEquals(dgvHourly.ItemsSource, _hourRows))
             {

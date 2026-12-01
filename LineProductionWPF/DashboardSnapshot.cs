@@ -11,6 +11,7 @@ namespace LineProductionWPF
         public List<ScannedBoxRow>? CompletedBoxes { get; private init; }
         public Dictionary<(string Barcode, int Urutan, int Hour), int>? HourlyScans { get; private init; }
         public Dictionary<string, KanbanJob>? ScanProducts { get; private init; }
+        public List<LineNote>? Notes { get; private init; }
         public SchedulerDb.ScheduleRevision? Revision { get; private init; }
         public string? RevisionReadError { get; private init; }
 
@@ -48,6 +49,16 @@ namespace LineProductionWPF
                 AppLog.Error("LoadHourlyScans", ex);      // keep the per-hour actuals already on screen
             }
 
+            List<LineNote>? notes = null;
+            try
+            {
+                notes = await Task.Run(() => SchedulerDb.LoadNotes(date, lineProductionId));
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("LoadNotes", ex);            // e.g. sql/019 not run yet: the per-Jam table just has no notes
+            }
+
             SchedulerDb.ScheduleRevision? revision = null;
             string? revisionReadError = null;
             try
@@ -65,6 +76,7 @@ namespace LineProductionWPF
                 CompletedBoxes = completedBoxes,
                 HourlyScans = hourlyScans,
                 ScanProducts = scanProducts,
+                Notes = notes,
                 Revision = revision,
                 RevisionReadError = revisionReadError
             };

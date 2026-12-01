@@ -330,7 +330,8 @@
                     </Grid>
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                        <Button Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"/>
+                        <Button x:Name="btnCatatan" Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"
+                            Click="btnCatatan_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
@@ -567,17 +568,22 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Problem" Width="1*">
+                                <!-- Catatan / Kendala of this job + hour (dbo.line_note, sql/019), one entry per line; Countermeasure lines up next to it -->
+                                <DataGridTextColumn Header="Catatan/Kendala" Binding="{Binding NoteText}" Width="1.3*">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Countermeasure" Width="1.2*">
+                                <DataGridTextColumn Header="Countermeasure" Binding="{Binding CountermeasureText}" Width="1.2*">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
