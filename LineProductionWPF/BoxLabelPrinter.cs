@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Printing;
@@ -667,7 +667,7 @@ namespace LineProductionWPF
                 if (got != null && got.Width.HasValue && got.Height.HasValue)
                 {
                     pageSize = new Size(got.Width.Value, got.Height.Value);
-                    double tolerance = 1.5 * CmToPx / 10.0; // 1.5 mm
+                    double tolerance = 4.0 * CmToPx / 10.0; // 4 mm, same as HasLabelPaper (inch-rounded sizes such as 2.4 x 3.5 in)
                     sizeChanged = Math.Abs(pageSize.Width - expected.Width) > tolerance ||
                                   Math.Abs(pageSize.Height - expected.Height) > tolerance;
                 }
@@ -718,8 +718,11 @@ namespace LineProductionWPF
         }
 
         /// <summary>
-        /// True when the printer's paper in its driver settings (Printer Preferences) is 90 × 60 mm, either way round (±3 mm).
+        /// True when the printer's paper in its driver settings (Printer Preferences) is 90 × 60 mm, either way round.
         /// Used to find the label printer by itself, so it does not have to be the Windows default printer.
+        /// Works whatever the Windows region / measurement system is (metric or US/imperial): it checks the
+        /// user and default print tickets, the raw PrintTicket XML (custom-size parameters in microns) and the
+        /// paper name ("60x90mm", "2.36 x 3.54 in", "2.4\" x 3.5\"", "90*60", ...).
         /// </summary>
         public static bool HasLabelPaper(string name)
         {
@@ -727,16 +730,106 @@ namespace LineProductionWPF
             if (q == null) return false;
             try
             {
-                PageMediaSize? size = (q.UserPrintTicket ?? q.DefaultPrintTicket)?.PageMediaSize;
-                if (size?.Width == null || size.Height == null) return false;
-                double wMm = size.Width.Value * 25.4 / 96.0, hMm = size.Height.Value * 25.4 / 96.0;
-                bool Near(double a, double b) => Math.Abs(a - b) <= 3.0;
-                return (Near(wMm, 90) && Near(hMm, 60)) || (Near(wMm, 60) && Near(hMm, 90));
+                foreach (var t in new[] { SafeTicket(() => q.UserPrintTicket), SafeTicket(() => q.DefaultPrintTicket) })
+                {
+                    if (t == null) continue;
+                    foreach (var (wMm, hMm) in PaperSizesMm(t))
+                        if (IsLabelSize(wMm, hMm)) return true;
+                }
             }
-            catch
+            catch { /* driver error: not a label printer */ }
+            return false;
+        }
+
+        private static PrintTicket? SafeTicket(Func<PrintTicket?> get)
+        {
+            try { return get(); } catch { return null; }
+        }
+
+        /// <summary>90 × 60 mm either way round. Tolerance 4 mm covers inch-rounded sizes (2.4 × 3.5 in = 61 × 88.9 mm).</summary>
+        internal static bool IsLabelSize(double wMm, double hMm)
+        {
+            bool Near(double a, double b) => Math.Abs(a - b) <= 4.0;
+            return (Near(wMm, 90) && Near(hMm, 60)) || (Near(wMm, 60) && Near(hMm, 90));
+        }
+
+        /// <summary>Every paper size (mm) the ticket describes, from all the places drivers put it.</summary>
+        private static System.Collections.Generic.IEnumerable<(double W, double H)> PaperSizesMm(PrintTicket t)
+        {
+            var list = new System.Collections.Generic.List<(double, double)>();
+
+            // 1. Width/height as parsed by WPF (1/96 inch).
+            try
             {
-                return false;
+                PageMediaSize? s = t.PageMediaSize;
+                if (s?.Width != null && s.Height != null)
+                    list.Add((s.Width.Value * 25.4 / 96.0, s.Height.Value * 25.4 / 96.0));
             }
+            catch { }
+
+            // 2. Raw XML: MediaSizeWidth/Height (scored properties) and custom-size ParameterInit values, both in microns.
+            string xml = "";
+            try
+            {
+                using var ms = t.GetXmlStream();
+                using var reader = new System.IO.StreamReader(ms);
+                xml = reader.ReadToEnd();
+            }
+            catch { }
+            if (xml.Length > 0)
+            {
+                double? w = MicronValue(xml, "MediaSizeWidth"), h = MicronValue(xml, "MediaSizeHeight");
+                if (w != null && h != null) list.Add((w.Value / 1000.0, h.Value / 1000.0));
+                double? cw = MicronValue(xml, "PageMediaSizeMediaSizeWidth"), ch = MicronValue(xml, "PageMediaSizeMediaSizeHeight");
+                if (cw != null && ch != null) list.Add((cw.Value / 1000.0, ch.Value / 1000.0));
+
+                // Paper name in the XML (e.g. ns0000:User0000000257 with DisplayName "60x90mm" or "2.36x3.54in").
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                             xml, "(?:name|DisplayName)=\"([^\"]+)\"|<psf:Value[^>]*>([^<]+)</psf:Value>"))
+                    if (ParseSizeName(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) is { } sz) list.Add(sz);
+            }
+
+            // 3. Paper name as WPF reports it.
+            try
+            {
+                if (ParseSizeName(t.PageMediaSize?.PageMediaSizeName?.ToString()) is { } sz) list.Add(sz);
+            }
+            catch { }
+
+            return list;
+        }
+
+        /// <summary>First numeric value following the given property / parameter name in PrintTicket XML (microns).</summary>
+        private static double? MicronValue(string xml, string key)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(xml,
+                ":" + key + "\"[\\s\\S]{0,300}?<psf:Value[^>]*>\\s*([0-9]+(?:\\.[0-9]+)?)\\s*</psf:Value>");
+            return m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0
+                ? v : null;
+        }
+
+        /// <summary>
+        /// "60x90mm", "90 X 60 mm", "2.36x3.54in", "2.4\" x 3.5\"", "6 x 9 cm", "60*90", "2,36 x 3,54 inch" → size in mm.
+        /// No unit: numbers ≤ 10 are taken as inches, larger as mm.
+        /// </summary>
+        internal static (double W, double H)? ParseSizeName(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(text,
+                "([0-9]+(?:[.,][0-9]+)?)\\s*(mm|cm|in|inch|\"|'')?\\s*[xX×*]\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(mm|cm|inches|inch|in|\"|'')?",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return null;
+            static double Num(string s) => double.Parse(s.Replace(',', '.'), CultureInfo.InvariantCulture);
+            double a = Num(m.Groups[1].Value), b = Num(m.Groups[3].Value);
+            string unit = (m.Groups[4].Success && m.Groups[4].Value.Length > 0 ? m.Groups[4].Value : m.Groups[2].Value).ToLowerInvariant();
+            double f = unit switch
+            {
+                "mm" => 1.0,
+                "cm" => 10.0,
+                "in" or "inch" or "inches" or "\"" or "''" => 25.4,
+                _ => Math.Max(a, b) <= 10 ? 25.4 : 1.0
+            };
+            return (a * f, b * f);
         }
 
         /// <summary>Installed printers whose paper is 90 × 60 mm (see <see cref="HasLabelPaper"/>).</summary>
