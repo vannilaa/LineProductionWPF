@@ -62,6 +62,14 @@ namespace LineProductionWPF
             return null;
         }
 
+        // " oleh Fachri" for the Log Activity tab: today's Checker of the line on screen
+        private string By() => By(_line?.Id);
+        private static string By(int? lineId)
+        {
+            string checker = lineId.HasValue ? AppSettings.Current.CheckerFor(lineId.Value) : "";
+            return " oleh " + (checker.Length > 0 ? checker : "(Checker belum diisi)");
+        }
+
         private static string JobText(KanbanJob job) =>
             job.PartNumber + " " + job.Model + " " + job.PosisiPart + " (baris " + job.Urutan + ")";
     }

@@ -43,8 +43,17 @@ namespace LineProductionWPF
             Checkers.TryGetValue(lineId.ToString(), out var c) && c.Date == Today ? CapitalizeName(c.Name) : "";
 
         /// <summary>Sets today's Checker of this line (call <see cref="Save"/> after).</summary>
-        public void SetChecker(int lineId, string name) =>
-            Checkers[lineId.ToString()] = new CheckerEntry { Name = CapitalizeName(name), Date = Today };
+        /// Writes "Checker diisi" / "Checker diganti" to the Log Activity tab when the name changes.
+        public void SetChecker(int lineId, string name, string? lineName = null)
+        {
+            string before = CheckerFor(lineId);
+            string after = CapitalizeName(name);
+            Checkers[lineId.ToString()] = new CheckerEntry { Name = after, Date = Today };
+            string where = string.IsNullOrWhiteSpace(lineName) ? "" : " (" + lineName + ")";
+            if (before.Length == 0) ActivityLog.Add("Checker", "Checker diisi: " + after + where);
+            else if (!string.Equals(before, after, StringComparison.Ordinal))
+                ActivityLog.Add("Checker", "Checker diganti: " + before + " -> " + after + where);
+        }
 
         /// <summary>First letter of every word upper case ("fachri" → "Fachri", "muhammad fachri" → "Muhammad Fachri");
         /// the other letters stay as typed. Extra spaces are removed.</summary>

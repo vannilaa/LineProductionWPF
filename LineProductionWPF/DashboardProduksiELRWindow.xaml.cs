@@ -361,7 +361,7 @@ namespace LineProductionWPF
 
             if (_tracker.IsPaused) _tracker.Resume(DateTime.Now);
             else _tracker.Pause(DateTime.Now);
-            ActivityLog.Add("Info", _tracker.IsPaused ? "Counter dijeda" : "Counter dilanjutkan");
+            ActivityLog.Add("Info", (_tracker.IsPaused ? "Counter dijeda" : "Counter dilanjutkan") + By());
 
             UpdatePauseButton();
             Render();

@@ -99,7 +99,7 @@ namespace LineProductionWPF
             {
                 const string warning = "Item ini sudah discan pada sesi ini.";
                 txtStatus.Text = "PERINGATAN: " + warning;
-                ActivityLog.Add("Peringatan", warning + " " + p.Code);
+                ActivityLog.Add("Peringatan", warning + " " + p.Code + By(p.Line.Id));
                 ShowScanPopup(warning, p.Code, ScanOutcome.AlreadyScanned);
                 System.Media.SystemSounds.Beep.Play();
                 return;
@@ -119,7 +119,7 @@ namespace LineProductionWPF
 
                 if (!result.Saved)
                 {
-                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message);
+                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message + By(p.Line.Id));
                     txtStatus.Text = result.Message;
                     ShowScanPopup(result.Message, p.Code, result.Outcome);
                     System.Media.SystemSounds.Beep.Play();
@@ -127,7 +127,7 @@ namespace LineProductionWPF
                 }
 
                 _scanVersion++;
-                ActivityLog.Add("Scan", (manual ? "Manual " + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial);
+                ActivityLog.Add("Scan", (manual ? "Manual " + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(Checker belum diisi)"));
                 _lastRead = DateTime.MinValue;   // refresh the actual production count right away
 
                 // A box was just closed in the database: print its label now, even if the operator switched job
@@ -163,7 +163,7 @@ namespace LineProductionWPF
                     labelMissing |= thisMissing;
                     _labelStatus[closedSerial] = autoPrintStatus;
                     closedLabelStatus[closedSerial] = autoPrintStatus;
-                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus);
+                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus + By(p.Line.Id));
                     if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
                     else
                     {

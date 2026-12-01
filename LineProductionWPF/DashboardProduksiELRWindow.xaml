@@ -830,6 +830,9 @@
                                                 <DataTrigger Binding="{Binding Kind}" Value="Revisi">
                                                     <Setter Property="Foreground" Value="#7C3AED"/>
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Checker">
+                                                    <Setter Property="Foreground" Value="#0F766E"/>
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Job">
                                                     <Setter Property="Foreground" Value="#2563EB"/>
                                                 </DataTrigger>

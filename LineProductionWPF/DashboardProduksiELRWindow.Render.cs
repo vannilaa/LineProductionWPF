@@ -98,7 +98,7 @@ namespace LineProductionWPF
             {
                 KanbanJob? done = _jobs.FirstOrDefault(j => j.Urutan == previous.Urutan && j.Barcode == previous.Barcode);
                 if (done != null && done.IsComplete)
-                    ActivityLog.Add("Job", "Job selesai: " + JobText(done) + ", " + done.Discan + "/" + done.Jumlah);
+                    ActivityLog.Add("Job", "Job selesai: " + JobText(done) + ", " + done.Discan + "/" + done.Jumlah + By());
             }
             if (n.Current == null) return;
             if (n.AllDone) ActivityLog.Add("Job", "Semua job hari ini selesai");
