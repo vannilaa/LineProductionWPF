@@ -170,8 +170,17 @@ namespace LineProductionWPF
                         // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
                         string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
                         int lineId = p.Line.Id;
-                        try { await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null)); }
-                        catch (Exception ex) { printLogError = ex.Message; AppLog.Error("RecordBoxPrint " + serial, ex); }
+                        try
+                        {
+                            await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null));
+                            ActivityLog.Add("Cetak", "Cetak pertama label box " + serial + " (otomatis) di " + (printer.Length > 0 ? printer : "printer") + By(lineId));
+                        }
+                        catch (Exception ex)
+                        {
+                            printLogError = ex.Message;
+                            AppLog.Error("RecordBoxPrint " + serial, ex);
+                            ActivityLog.Add("Error", "Label box " + serial + " tercetak, tapi riwayat cetak gagal disimpan: " + ex.Message);
+                        }
                     }
                 }
 

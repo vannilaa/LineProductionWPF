@@ -144,6 +144,9 @@ namespace LineProductionWPF
         /// <summary>Box closed before it was full (leftover at the end of the job / row): a spare-part box, shown in its own colour.</summary>
         public bool IsSparePart { get; set; }
 
+        /// <summary>Box marked Trial from Cetak Ulang (dbo.box.trial, sql/018): shown yellow.</summary>
+        public bool IsTrial { get; set; }
+
         /// <summary>Time the box was completed (last scan that closed the box), shown as HH:mm.</summary>
         public string JamTutupBox { get; set; } = "";
 
@@ -181,7 +184,7 @@ namespace LineProductionWPF
 
         public bool SameAs(ScannedBoxRow o) =>
             BoxSerial == o.BoxSerial && PartNumber == o.PartNumber && Model == o.Model &&
-            PosisiPart == o.PosisiPart && Qty == o.Qty && IsSparePart == o.IsSparePart && JamTutupBox == o.JamTutupBox &&
+            PosisiPart == o.PosisiPart && Qty == o.Qty && IsSparePart == o.IsSparePart && IsTrial == o.IsTrial && JamTutupBox == o.JamTutupBox &&
             Status == o.Status && JamTerima == o.JamTerima && LabelStatus == o.LabelStatus &&
             CheckerName == o.CheckerName;
     }

@@ -15,7 +15,8 @@ namespace LineProductionWPF
             string LineName,
             DateTime ProdDate,
             bool QrModelPartNumber,
-            bool SparePart);
+            bool SparePart,
+            bool Trial);
 
         public static BoxLabelData? LoadBoxForReprint(string boxSerial, int lineProductionId)
         {
@@ -30,7 +31,7 @@ namespace LineProductionWPF
                 "  ISNULL(p.customer, N''), ISNULL(p.model, N''), ISNULL(p.job_no, N''), " +
                 "  COALESCE(p.part_number_code, p.part_number, b.barcode), ISNULL(p.product_name, N''), " +
                 "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
-                "  ISNULL(p.qr_model_part_number, 0), b.spare_part " +
+                "  ISNULL(p.qr_model_part_number, 0), b.spare_part, b.trial " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "LEFT JOIN dbo.line_production lp ON lp.id = b.line_production_id " +
@@ -51,7 +52,8 @@ namespace LineProductionWPF
                 LineName: r.GetString(7).Trim(),
                 ProdDate: r.GetDateTime(8),
                 QrModelPartNumber: Convert.ToBoolean(r.GetValue(9)),
-                SparePart: Convert.ToBoolean(r.GetValue(10)));
+                SparePart: Convert.ToBoolean(r.GetValue(10)),
+                Trial: Convert.ToBoolean(r.GetValue(11)));
         }
 
         public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, int lineProductionId)
@@ -73,7 +75,7 @@ namespace LineProductionWPF
                 "       ISNULL(b.checker_name, N''), " +
                 // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
                 "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0), " +
-                "       b.spare_part " +      // Checker of the last print, or the Checker on duty when the box closed (label not printed yet)
+                "       b.spare_part, b.trial " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
@@ -105,7 +107,8 @@ namespace LineProductionWPF
                     ReprintReason = r.GetString(8).Trim(),
                     CheckerName = r.GetString(9).Trim(),
                     Qty = Convert.ToInt32(r.GetValue(10)),
-                    IsSparePart = Convert.ToBoolean(r.GetValue(11))
+                    IsSparePart = Convert.ToBoolean(r.GetValue(11)),
+                    IsTrial = Convert.ToBoolean(r.GetValue(12))
                 });
             }
             return list;
@@ -119,7 +122,7 @@ namespace LineProductionWPF
         /// Call only AFTER the label really printed. Returns false when the box is not found.
         /// </summary>
         public static bool RecordBoxPrint(string boxSerial, int lineProductionId, string checkerName, string? printer,
-                                          string? reason, string? note)
+                                          string? reason, string? note, BoxSpecialChange? change = null)
         {
             using var con = new SqlConnection(ConnectionString);
             con.Open();
@@ -157,6 +160,9 @@ namespace LineProductionWPF
                 jobId = Convert.ToInt32(cmd.ExecuteScalar());
             }
 
+            // Spare Part / Trial from Cetak Ulang: saved together with the reprint, so the label and the database never disagree.
+            if (change != null) ApplySpecialChange(con, tx, boxId, change, checkerName);
+
             using (var cmd = Command(con, tx,
                 "UPDATE dbo.box SET print_count = print_count + 1, checker_name = @checker, " +
                 "  first_printed_at = ISNULL(first_printed_at, SYSDATETIME()), last_printed_at = SYSDATETIME(), " +
@@ -184,6 +190,103 @@ namespace LineProductionWPF
             cmd.Parameters.AddWithValue("@lp", lineProductionId);
             object? v = cmd.ExecuteScalar();
             return v == null || v is DBNull ? null : Convert.ToInt32(v);
+        }
+
+        /// <summary>One piece (sticker_scan row) of a box, for the Trial list in Cetak Ulang.</summary>
+        public sealed record BoxPiece(int ScanId, string Sticker, bool IsTrial);
+
+        /// <summary>Spare Part / Trial state of a box (sql/017, sql/018 in DailyScheduler).</summary>
+        public sealed record BoxSpecialState(int BoxId, int PrintCount, bool SparePart, bool Trial, string? TrialNote, List<BoxPiece> Pieces);
+
+        /// <summary>
+        /// What Cetak Ulang changes. SparePart null = leave as is. TrialScanIds null = leave Trial as is;
+        /// an empty list removes Trial from the box.
+        /// </summary>
+        public sealed record BoxSpecialChange(bool? SparePart, IReadOnlyCollection<int>? TrialScanIds, string? TrialNote);
+
+        public static BoxSpecialState? LoadBoxSpecialState(string boxSerial, int lineProductionId)
+        {
+            boxSerial = (boxSerial ?? "").Trim();
+            if (boxSerial.Length == 0) return null;
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+
+            int boxId, printCount;
+            bool sparePart, trial;
+            string? trialNote;
+            using (var cmd = con.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, print_count, spare_part, trial, trial_note FROM dbo.box WHERE serial = @serial AND line_production_id = @lp";
+                cmd.Parameters.AddWithValue("@serial", boxSerial);
+                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                using var r = cmd.ExecuteReader();
+                if (!r.Read()) return null;
+                boxId = r.GetInt32(0);
+                printCount = Convert.ToInt32(r.GetValue(1));
+                sparePart = Convert.ToBoolean(r.GetValue(2));
+                trial = Convert.ToBoolean(r.GetValue(3));
+                trialNote = r.IsDBNull(4) ? null : r.GetString(4);
+            }
+
+            var pieces = new List<BoxPiece>();
+            using (var cmd = con.CreateCommand())
+            {
+                cmd.CommandText =
+                    "SELECT ss.id, ISNULL(ps.serial, N''), CASE WHEN t.id IS NULL THEN 0 ELSE 1 END " +
+                    "FROM dbo.sticker_scan ss " +
+                    "LEFT JOIN dbo.print_sticker ps ON ps.id = ss.print_sticker_id " +
+                    "LEFT JOIN dbo.box_trial_item t ON t.sticker_scan_id = ss.id " +
+                    "WHERE ss.box_id = @box ORDER BY ss.id";
+                cmd.Parameters.AddWithValue("@box", boxId);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                    pieces.Add(new BoxPiece(r.GetInt32(0), r.GetString(1).Trim(), Convert.ToInt32(r.GetValue(2)) == 1));
+            }
+            return new BoxSpecialState(boxId, printCount, sparePart, trial, trialNote, pieces);
+        }
+
+        private static void ApplySpecialChange(SqlConnection con, SqlTransaction tx, int boxId, BoxSpecialChange change, string? checkerName)
+        {
+            if (change.SparePart.HasValue)
+            {
+                using var cmd = Command(con, tx, "UPDATE dbo.box SET spare_part = @sp WHERE id = @box");
+                cmd.Parameters.AddWithValue("@sp", change.SparePart.Value);
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.ExecuteNonQuery();
+            }
+
+            if (change.TrialScanIds == null) return;
+
+            // The Trial pieces are replaced as a whole.
+            using (var cmd = Command(con, tx, "DELETE FROM dbo.box_trial_item WHERE box_id = @box"))
+            {
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.ExecuteNonQuery();
+            }
+            foreach (int scanId in change.TrialScanIds)
+            {
+                // only pieces that really are in this box
+                using var cmd = Command(con, tx,
+                    "INSERT INTO dbo.box_trial_item (box_id, sticker_scan_id, checker_name, windows_user, machine_name) " +
+                    "SELECT @box, ss.id, @checker, @user, @machine FROM dbo.sticker_scan ss WHERE ss.id = @scan AND ss.box_id = @box");
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.Parameters.AddWithValue("@scan", scanId);
+                cmd.Parameters.AddWithValue("@checker", Trunc(checkerName ?? "", 100) ?? "");
+                cmd.Parameters.AddWithValue("@user", Trunc(Environment.UserName, 100) ?? "");
+                cmd.Parameters.AddWithValue("@machine", Trunc(Environment.MachineName, 100) ?? "");
+                cmd.ExecuteNonQuery();
+            }
+            bool trial = change.TrialScanIds.Count > 0;
+            using (var cmd = Command(con, tx,
+                "UPDATE dbo.box SET trial = @trial, trial_note = @note, trial_set_at = SYSDATETIME(), trial_set_by = @checker WHERE id = @box"))
+            {
+                cmd.Parameters.AddWithValue("@trial", trial);
+                cmd.Parameters.AddWithValue("@note", trial && !string.IsNullOrWhiteSpace(change.TrialNote)
+                    ? (object)Trunc(change.TrialNote!.Trim(), 500)! : DBNull.Value);
+                cmd.Parameters.AddWithValue("@checker", Trunc(checkerName ?? "", 100) ?? "");
+                cmd.Parameters.AddWithValue("@box", boxId);
+                cmd.ExecuteNonQuery();
+            }
         }
 
         private static string? Trunc(string? value, int max) =>

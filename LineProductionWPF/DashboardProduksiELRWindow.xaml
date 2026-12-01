@@ -704,6 +704,8 @@
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
                             <Border Width="16" Height="16" Background="#E9D5FF" BorderBrush="#9333EA" BorderThickness="1" VerticalAlignment="Center"/>
                             <TextBlock Text="  Spare part" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
+                            <Border Width="16" Height="16" Background="#FEF08A" BorderBrush="#CA8A04" BorderThickness="1" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                            <TextBlock Text="  Trial" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
                         </StackPanel>
                         <DataGrid x:Name="dgvTerimaBox"
                                   AutoGenerateColumns="False"
@@ -721,6 +723,10 @@
                                         <!-- spare part: box closed before it was full -->
                                         <DataTrigger Binding="{Binding IsSparePart}" Value="True">
                                             <Setter Property="Background" Value="#E9D5FF"/>
+                                        </DataTrigger>
+                                        <!-- Trial (set from Cetak Ulang): yellow, wins over spare part -->
+                                        <DataTrigger Binding="{Binding IsTrial}" Value="True">
+                                            <Setter Property="Background" Value="#FEF08A"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -841,6 +847,9 @@
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Scan">
                                                     <Setter Property="Foreground" Value="#15803D"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Cetak">
+                                                    <Setter Property="Foreground" Value="#7C3AED"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>

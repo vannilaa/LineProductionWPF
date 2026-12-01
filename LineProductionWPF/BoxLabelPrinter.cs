@@ -67,7 +67,8 @@ namespace LineProductionWPF
             string checkerName,
             bool askOnPaperMismatch = false,
             bool qrModelPartNumber = false,
-            bool sparePart = false)
+            bool sparePart = false,
+            bool trial = false)
         {
             LastPrinterName = null;
             try
@@ -103,7 +104,7 @@ namespace LineProductionWPF
 
                 var visual = BuildLabel(
                     customer, model, jobNo, partNumber, productName,
-                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart);
+                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart, trial);
 
                 // If the printer's printable area is portrait (taller than wide),
                 // rotate the 90x60mm landscape label 90° so it fills the page without top/bottom whitespace.
@@ -192,7 +193,7 @@ namespace LineProductionWPF
             string customer, string model, string jobNo,
             string partNumber, string productName,
             int qtyPerBox, string boxSerial, string lineName, DateTime prodDate,
-            string checkerName, bool qrModelPartNumber = false, bool sparePart = false)
+            string checkerName, bool qrModelPartNumber = false, bool sparePart = false, bool trial = false)
         {
             var borderBrush = Brushes.Black;
             const double lineThickness = 1.5;
@@ -491,17 +492,30 @@ namespace LineProductionWPF
             Grid.SetColumn(lotBorder, 0);
             lotRowGrid.Children.Add(lotBorder);
 
-            // Right cell: SP only when this is the schedule's marked final box (or a leftover box).
+            // Right cell = space for the stamp. A Spare Part / Trial box gets a small header at the same height as "Lot #",
+            // with a divider under it ("SP", "Trial" or "SP / Trial"); the rest stays blank for the stamp.
             var spareCell = new Border();
-            if (sparePart)
-                spareCell.Child = new TextBlock
+            string mark = sparePart && trial ? "SP / Trial" : sparePart ? "SP" : trial ? "Trial" : "";
+            if (mark.Length > 0)
+            {
+                var stampGrid = new Grid();
+                stampGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                stampGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                stampGrid.Children.Add(new Border
                 {
-                    Text = "SP",
-                    FontSize = 18,   // deliberately larger than the Lot # value
-                    FontWeight = FontWeights.ExtraBold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
+                    BorderBrush = borderBrush,
+                    BorderThickness = new Thickness(0, 0, 0, lineThickness),
+                    Padding = new Thickness(3, 2, 3, 1),   // same top padding as the Lot # cell, so the texts line up
+                    Child = new TextBlock
+                    {
+                        Text = mark,
+                        FontSize = 11,
+                        FontWeight = FontWeights.ExtraBold,
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    }
+                });
+                spareCell.Child = stampGrid;
+            }
             Grid.SetColumn(spareCell, 1);
             lotRowGrid.Children.Add(spareCell);
 
