@@ -196,7 +196,7 @@
         </Style>
 
         <!-- Terima Box: one red "still to do" look for both Label (Belum tercetak) and Status (Belum scan WHS).
-             Same padding as GridCell, but the cell background is shown so the whole cell turns red. -->
+             Only the text is coloured; the cell keeps the row background (spare part rows stay purple). -->
         <Style x:Key="AlertCellBase" TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Template">
@@ -209,12 +209,10 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <SolidColorBrush x:Key="AlertBack" Color="#FEE2E2"/>
         <SolidColorBrush x:Key="AlertFore" Color="#991B1B"/>
         <Style x:Key="LabelAlertCell" TargetType="DataGridCell" BasedOn="{StaticResource AlertCellBase}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsLabelMissing}" Value="True">
-                    <Setter Property="Background" Value="{StaticResource AlertBack}"/>
                     <Setter Property="Foreground" Value="{StaticResource AlertFore}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
@@ -223,7 +221,6 @@
         <Style x:Key="StatusAlertCell" TargetType="DataGridCell" BasedOn="{StaticResource AlertCellBase}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Belum scan WHS">
-                    <Setter Property="Background" Value="{StaticResource AlertBack}"/>
                     <Setter Property="Foreground" Value="{StaticResource AlertFore}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
@@ -537,6 +534,7 @@
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
 
+                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*"/>
                                 <!-- Actual = real scans in this hour. Hour over: green = ahead of target, blue = target reached, red = below target. -->
                                 <DataGridTemplateColumn Header="Actual" Width="1.1*">
                                     <DataGridTemplateColumn.CellTemplate>
@@ -569,7 +567,6 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*"/>
                                 <DataGridTextColumn Header="Problem" Width="1*">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
@@ -616,8 +613,8 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Scan"        Binding="{Binding Discan}"     Width="0.8*"/>
                                 <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*"/>
+                                <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*"/>
 
                                 <!-- Original plan: planned start - planned end (every job on time, back to back) -->
                                 <DataGridTemplateColumn Header="Rencana" Width="1.5*">
@@ -654,7 +651,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <!-- Planned end minus expected end: green + = ahead, red - = late, grey = on time -->
+                                <!-- Planned end minus expected end: green - = ahead, red + = late, blue 0 = on time -->
                                 <DataGridTemplateColumn Header="Selisih" Width="1.4*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -673,6 +670,9 @@
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding DiffKind}" Value="Late">
                                                                     <Setter Property="Background" Value="#DC2626"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding DiffKind}" Value="OnTime">
+                                                                    <Setter Property="Background" Value="#2563EB"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -703,7 +703,7 @@
                         <!-- footnote: what the coloured rows mean -->
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
                             <Border Width="16" Height="16" Background="#E9D5FF" BorderBrush="#9333EA" BorderThickness="1" VerticalAlignment="Center"/>
-                            <TextBlock Text="  Spare part (box tidak penuh, sisa job)" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
+                            <TextBlock Text="  Spare part" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
                         </StackPanel>
                         <DataGrid x:Name="dgvTerimaBox"
                                   AutoGenerateColumns="False"
@@ -796,6 +796,59 @@
                             <TextBlock x:Name="txtWebInfo" Visibility="Collapsed" Margin="10" FontSize="16"
                                    Foreground="#6B7280" TextWrapping="Wrap"/>
                         </Grid>
+                    </TabItem>
+                    <!-- Log Activity: everything this station did today, oldest first, newest at the bottom (auto-follows
+                         the bottom unless the user scrolled up to read older lines) -->
+                    <TabItem x:Name="tabActivity" Header="Log Activity">
+                        <DataGrid x:Name="dgvActivity"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  CanUserSortColumns="False"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="None"
+                                  Background="White" BorderThickness="0"
+                                  MinRowHeight="26" FontSize="13"
+                                  EnableRowVirtualization="True"
+                                  ColumnHeaderStyle="{StaticResource GridHeader}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Jam"   Binding="{Binding TimeText}" Width="90"/>
+                                <DataGridTextColumn Header="Jenis" Binding="{Binding Kind}"     Width="110">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Error">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Ditolak">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Peringatan">
+                                                    <Setter Property="Foreground" Value="#D97706"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Revisi">
+                                                    <Setter Property="Foreground" Value="#7C3AED"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Job">
+                                                    <Setter Property="Foreground" Value="#2563EB"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Scan">
+                                                    <Setter Property="Foreground" Value="#15803D"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Keterangan" Binding="{Binding Message}" Width="*">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </TabItem>
                     <TabItem x:Name="tabSerial" Header="Log Serial / COM">
                         <local:SerialMonitorView x:Name="serialMonitor" Margin="4"/>

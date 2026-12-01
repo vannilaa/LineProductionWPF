@@ -62,6 +62,7 @@ namespace LineProductionWPF
         public DateTime? Mulai { get; set; }               // start
         public DateTime? Selesai { get; set; }              // end (finished) or expected end
         public DateTime? PlannedStart { get; set; }         // start according to the plan (every job on time, back to back)
+        public DateTime? FlowStart { get; set; }            // real start (started / finished job) or expected start (waiting job): the per-hour targets follow it
         public DateTime? PlannedEnd { get; set; }           // end according to the plan (every job on time, back to back)
         public bool IsProjected { get; set; }               // true = estimate (job is running or waiting)
         public string MulaiNote { get; set; } = "";         // e.g. "(setelah istirahat 12-13)"

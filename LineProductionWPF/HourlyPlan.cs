@@ -38,10 +38,11 @@ namespace LineProductionWPF
     }
 
     /// <summary>
-    /// Splits the FIXED plan (planned start / end of every job, see KanbanTracker) into clock hours (:00 marks).
-    ///  - Target of a part in an hour = its Jumlah spread over the planned working seconds (rounded so the hours add up
-    ///    to Jumlah). An hour that is only partly working time (start 07:30, overtime from 18:30, ...) gets its share,
+    /// Splits every job into clock hours (:00 marks), following the job's real / expected start (see TargetsPerHour):
+    ///  - Target of a part in an hour = its pcs per hour x the working time of its run in that hour (rounded so the hours
+    ///    add up to Jumlah). An hour that is only partly working time (start 07:30, overtime from 18:30, ...) gets its share,
     ///    e.g. 30 minutes = half the target per jam. Break time counts for nothing; an hour that is all break is not shown.
+    ///    A job started early moves its targets (and the next jobs') earlier; a job finished early ends in that hour.
     ///  - Actual = real scans of that schedule ROW during that clock hour. The same part number can be in the schedule
     ///    more than once: each scan belongs to the row whose sticker numbers it falls in (see LoadJobs / LoadHourlyScans),
     ///    so row 1 (Jumlah 48) never takes the scans of row 2 (Jumlah 32). Scans in an hour the plan did not have that
@@ -58,30 +59,8 @@ namespace LineProductionWPF
             foreach (KanbanJob job in jobs)
             {
                 if (job.Jumlah <= 0 || job.Target <= 0 || !job.PlannedStart.HasValue || !job.PlannedEnd.HasValue) continue;
-                DateTime start = job.PlannedStart.Value, end = job.PlannedEnd.Value;
-
-                // working seconds of the job per clock hour
-                var slices = new List<(DateTime HourStart, double Seconds)>();
-                for (DateTime t = start; t < end;)
-                {
-                    DateTime hourStart = new DateTime(t.Year, t.Month, t.Day, t.Hour, 0, 0);
-                    DateTime next = hourStart.AddHours(1);
-                    DateTime sliceEnd = next < end ? next : end;
-                    double seconds = WorkCalendar.WorkSecondsWithOvertime(t, sliceEnd);
-                    if (seconds > 0) slices.Add((hourStart, seconds));
-                    t = sliceEnd;
-                }
-                if (slices.Count == 0) slices.Add((new DateTime(start.Year, start.Month, start.Day, start.Hour, 0, 0), 1));
-
-                double total = slices.Sum(s => s.Seconds), cumulative = 0;
-                int given = 0;
-                foreach (var slice in slices)
-                {
-                    cumulative += slice.Seconds;
-                    int upTo = (int)Math.Round(job.Jumlah * cumulative / total, MidpointRounding.AwayFromZero);
-                    planned.Add(NewRow(job, slice.HourStart.Hour, upTo - given));
-                    given = upTo;
-                }
+                foreach (var (hourStart, target) in TargetsPerHour(job, scans))
+                    planned.Add(NewRow(job, hourStart.Hour, target));
             }
 
             // actual scans: the planned row of that schedule row in that hour takes them; otherwise a row of its own
@@ -154,6 +133,88 @@ namespace LineProductionWPF
                 row.ActualKind = !hourOver || row.Target <= 0 ? "" : row.Actual > row.Target ? "Ahead" : row.Actual == row.Target ? "Ok" : "Short";
             }
             return rows;
+        }
+
+        /// <summary>
+        /// Target of one job per clock hour. The targets FOLLOW THE JOB, not the fixed plan:
+        ///  - The job's run starts at its real start (started / finished job) or its expected start (waiting job, right
+        ///    after the job before it is expected to end), see KanbanJob.FlowStart. A job started earlier than planned
+        ///    gets its targets earlier, and the jobs after it move up too. Scans in an hour before that start (an
+        ///    operator who started very early) pull the start back to that hour.
+        ///  - From that start the job runs Jumlah / pcs-per-hour working hours; each hour gets the pcs-per-hour share of
+        ///    the working seconds in it (break = nothing), rounded so the hours add up to Jumlah.
+        ///  - A finished job ends in the hour of its last scan: what was still planned after that hour moves into it, so a
+        ///    job done early (e.g. 80 pcs in one SAP pack) does not leave target in later hours that can never be met.
+        /// Falls back to the fixed plan (PlannedStart - PlannedEnd) when no working time is found from the start.
+        /// </summary>
+        private static List<(DateTime HourStart, int Target)> TargetsPerHour(KanbanJob job,
+            IReadOnlyDictionary<(string Barcode, int Urutan, int Hour), int> scans)
+        {
+            static DateTime HourOf(DateTime t) => new DateTime(t.Year, t.Month, t.Day, t.Hour, 0, 0);
+
+            DateTime anchor = job.FlowStart ?? job.PlannedStart!.Value;
+            int? firstScanHour = scans
+                .Where(s => s.Value > 0 && s.Key.Urutan == job.Urutan && string.Equals(s.Key.Barcode, job.Barcode, StringComparison.OrdinalIgnoreCase))
+                .Select(s => (int?)s.Key.Hour).Min();
+            if (firstScanHour.HasValue && firstScanHour.Value < anchor.Hour)
+                anchor = anchor.Date.AddHours(firstScanHour.Value);
+
+            // working seconds of the run per clock hour, from the anchor until Jumlah / pcs-per-hour is used up
+            double needed = job.Jumlah * 3600.0 / job.Target;
+            var slices = new List<(DateTime HourStart, double Seconds)>();
+            double cumulative = 0;
+            DateTime t = anchor;
+            for (int guard = 0; guard < 48 && cumulative < needed; guard++)
+            {
+                DateTime next = HourOf(t).AddHours(1);
+                double seconds = WorkCalendar.WorkSecondsWithOvertime(t, next);
+                if (seconds > 0)
+                {
+                    seconds = Math.Min(seconds, needed - cumulative);
+                    slices.Add((HourOf(t), seconds));
+                    cumulative += seconds;
+                }
+                t = next;
+            }
+
+            if (slices.Count == 0 || cumulative <= 0)
+            {
+                // no working time found: the fixed plan
+                DateTime start = job.PlannedStart!.Value, end = job.PlannedEnd!.Value;
+                for (DateTime x = start; x < end;)
+                {
+                    DateTime next = HourOf(x).AddHours(1);
+                    DateTime sliceEnd = next < end ? next : end;
+                    double seconds = WorkCalendar.WorkSecondsWithOvertime(x, sliceEnd);
+                    if (seconds > 0) slices.Add((HourOf(x), seconds));
+                    x = sliceEnd;
+                }
+                if (slices.Count == 0) slices.Add((HourOf(start), 1));
+            }
+
+            double total = slices.Sum(s => s.Seconds), sum = 0;
+            int given = 0;
+            var result = new List<(DateTime HourStart, int Target)>();
+            foreach (var slice in slices)
+            {
+                sum += slice.Seconds;
+                int upTo = (int)Math.Round(job.Jumlah * sum / total, MidpointRounding.AwayFromZero);
+                result.Add((slice.HourStart, upTo - given));
+                given = upTo;
+            }
+
+            // finished: nothing is planned after the hour of the last scan; that hour takes the rest
+            if (job.IsComplete && job.LastScanAt.HasValue)
+            {
+                DateTime finishHour = HourOf(job.LastScanAt.Value);
+                if (result.Any(r => r.HourStart > finishHour))
+                {
+                    var before = result.Where(r => r.HourStart < finishHour).ToList();
+                    before.Add((finishHour, job.Jumlah - before.Sum(r => r.Target)));
+                    result = before;
+                }
+            }
+            return result.Where(r => r.Target > 0).ToList();
         }
 
         private sealed class KeyComparer : IEqualityComparer<(string, int, int)>

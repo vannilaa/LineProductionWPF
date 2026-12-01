@@ -74,6 +74,8 @@ namespace LineProductionWPF
         public DashboardProduksiELRWindow()
         {
             InitializeComponent();
+            InitActivityLog();
+            ActivityLog.Add("Info", "Aplikasi dibuka");
             webHost.LayoutUpdated += (s, e) => UpdateWebBounds();
             webHost.IsVisibleChanged += (s, e) => UpdateWebBounds();
             lstScans.ItemsSource = _scans;
@@ -264,6 +266,7 @@ namespace LineProductionWPF
                 }
                 catch (Exception ex)
                 {
+                    AppLog.Error("Refresh database", ex);
                     txtStatus.Text = "Gagal membaca database (angka terakhir tetap ditampilkan): " + ex.Message;
                 }
                 finally
@@ -278,6 +281,7 @@ namespace LineProductionWPF
         /// <summary>Midnight: a new day, a new schedule. Clears everything that belonged to yesterday.</summary>
         private void ResetForNewDay()
         {
+            ActivityLog.Add("Info", "Hari baru: jadwal tanggal " + DateTime.Today.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + " dimuat");
             _date = DateTime.Today;
             _jobsRead = false;
             UpdateCheckerText();   // yesterday's Checker is no longer valid
@@ -321,6 +325,7 @@ namespace LineProductionWPF
                                   Environment.NewLine + "Perubahan jadwal:" + Environment.NewLine + changes;
             _scheduleNoticeUntil = DateTime.Now.AddMinutes(1);
             UpdateScheduleNoticeCountdown();
+            ActivityLog.Add("Revisi", _scheduleNoticeText);
             ScanSounds.PlayScheduleRevision();
             return true;
         }
@@ -356,6 +361,7 @@ namespace LineProductionWPF
 
             if (_tracker.IsPaused) _tracker.Resume(DateTime.Now);
             else _tracker.Pause(DateTime.Now);
+            ActivityLog.Add("Info", _tracker.IsPaused ? "Counter dijeda" : "Counter dilanjutkan");
 
             UpdatePauseButton();
             Render();

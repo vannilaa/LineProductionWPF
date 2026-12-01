@@ -24,6 +24,7 @@ namespace LineProductionWPF
                     string entry = where + ": " + ex.GetType().Name + ": " + ex.Message;
                     if (entry == _last) return;
                     _last = entry;
+                    ActivityLog.Add("Error", entry);
                     Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                     var info = new FileInfo(FilePath);
                     if (info.Exists && info.Length > MaxBytes)

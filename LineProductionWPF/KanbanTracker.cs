@@ -164,6 +164,7 @@ namespace LineProductionWPF
                     job.Selesai = null;
                     job.PlannedStart = null;
                     job.PlannedEnd = null;
+                    job.FlowStart = null;
                     job.IsProjected = false;
                     job.MulaiNote = "";
                     job.SelesaiNote = "";
@@ -186,6 +187,7 @@ namespace LineProductionWPF
                     bool shown = timing.IsComplete || running;
                     job.PlannedStart = timing.PlannedStart;
                     job.PlannedEnd = timing.PlannedEnd;
+                    job.FlowStart = start;
                     job.Mulai = shown ? timing.Start : null;
                     job.Selesai = shown ? timing.End : null;
                     job.IsProjected = running;

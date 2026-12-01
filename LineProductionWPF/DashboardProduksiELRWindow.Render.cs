@@ -26,7 +26,10 @@ namespace LineProductionWPF
 
             // the next job became current: the scan panel starts fresh
             if (!ReferenceEquals(n.Current, _current) && (n.Current == null || _current == null || n.Current.Urutan != _current.Urutan))
+            {
                 ResetScanPanel();
+                LogJobChange(_current, n);
+            }
             _current = n.Current;
             foreach (KanbanJob job in _jobs)
             {
@@ -86,6 +89,20 @@ namespace LineProductionWPF
             else dgvSchedule.Items.Refresh();
 
             RenderHourly(DateTime.Now);
+        }
+
+        // Log Activity: the job that finished and the job that is now current.
+        private void LogJobChange(KanbanJob? previous, KanbanNumbers n)
+        {
+            if (previous != null)
+            {
+                KanbanJob? done = _jobs.FirstOrDefault(j => j.Urutan == previous.Urutan && j.Barcode == previous.Barcode);
+                if (done != null && done.IsComplete)
+                    ActivityLog.Add("Job", "Job selesai: " + JobText(done) + ", " + done.Discan + "/" + done.Jumlah);
+            }
+            if (n.Current == null) return;
+            if (n.AllDone) ActivityLog.Add("Job", "Semua job hari ini selesai");
+            else ActivityLog.Add("Job", (previous == null ? "Job aktif: " : "Job mulai: ") + JobText(n.Current) + ", " + n.Current.Discan + "/" + n.Current.Jumlah);
         }
 
         // Per-hour table: same rows as last time (only the numbers changed) = keep the rows so the scroll position stays.

@@ -99,6 +99,7 @@ namespace LineProductionWPF
             {
                 const string warning = "Item ini sudah discan pada sesi ini.";
                 txtStatus.Text = "PERINGATAN: " + warning;
+                ActivityLog.Add("Peringatan", warning + " " + p.Code);
                 ShowScanPopup(warning, p.Code, ScanOutcome.AlreadyScanned);
                 System.Media.SystemSounds.Beep.Play();
                 return;
@@ -118,6 +119,7 @@ namespace LineProductionWPF
 
                 if (!result.Saved)
                 {
+                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message);
                     txtStatus.Text = result.Message;
                     ShowScanPopup(result.Message, p.Code, result.Outcome);
                     System.Media.SystemSounds.Beep.Play();
@@ -125,6 +127,7 @@ namespace LineProductionWPF
                 }
 
                 _scanVersion++;
+                ActivityLog.Add("Scan", (manual ? "Manual " + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial);
                 _lastRead = DateTime.MinValue;   // refresh the actual production count right away
 
                 // A box was just closed in the database: print its label now, even if the operator switched job
@@ -160,6 +163,7 @@ namespace LineProductionWPF
                     labelMissing |= thisMissing;
                     _labelStatus[closedSerial] = autoPrintStatus;
                     closedLabelStatus[closedSerial] = autoPrintStatus;
+                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus);
                     if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
                     else
                     {
@@ -167,7 +171,7 @@ namespace LineProductionWPF
                         string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
                         int lineId = p.Line.Id;
                         try { await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null)); }
-                        catch (Exception ex) { printLogError = ex.Message; }
+                        catch (Exception ex) { printLogError = ex.Message; AppLog.Error("RecordBoxPrint " + serial, ex); }
                     }
                 }
 
@@ -233,6 +237,7 @@ namespace LineProductionWPF
             {
                 // Nothing was saved: tell the operator to scan this item again.
                 string message = "Gagal menyimpan scan, scan ulang item ini. (" + ex.Message + ")";
+                AppLog.Error("SaveScan " + p.Code, ex);
                 txtStatus.Text = message;
                 ShowScanPopup(message, p.Code, ScanOutcome.Error);
                 System.Media.SystemSounds.Hand.Play();
