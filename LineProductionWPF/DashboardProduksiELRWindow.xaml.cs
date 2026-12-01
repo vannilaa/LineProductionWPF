@@ -191,7 +191,14 @@ namespace LineProductionWPF
 
         private void SelectLine(KanbanLine line)
         {
+            // Log Activity: one log per PC (what happened at this station, in order); a line change is a line in it
+            string? previousLine = _line?.Name;
+            if (previousLine == null) ActivityLog.Add("Line", "Line dibuka: " + line.Name);
+            else if (previousLine != line.Name) ActivityLog.Add("Line", "Line diganti: " + previousLine + " -> " + line.Name);
+            string checkerNow = AppSettings.Current.CheckerFor(line.Id);
+            ActivityLog.Add("Checker", "Checker: " + (checkerNow.Length > 0 ? checkerNow : "(belum diisi)") + " (" + line.Name + ")");
             _line = line;
+            _current = null;   // the new line's running job is logged as "Job aktif", not as a change from the old line's job
             _date = DateTime.Today;
             _jobsRead = false;
             NomorLine.Text = line.Name;
