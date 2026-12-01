@@ -193,7 +193,7 @@ namespace LineProductionWPF
         }
 
         /// <summary>One piece (sticker_scan row) of a box, for the Trial list in Cetak Ulang.</summary>
-        public sealed record BoxPiece(int ScanId, string Sticker, bool IsTrial);
+        public sealed record BoxPiece(long ScanId, string Sticker, bool IsTrial);
 
         /// <summary>Spare Part / Trial state of a box (sql/017, sql/018 in DailyScheduler).</summary>
         public sealed record BoxSpecialState(int BoxId, int PrintCount, bool SparePart, bool Trial, string? TrialNote, List<BoxPiece> Pieces);
@@ -202,7 +202,7 @@ namespace LineProductionWPF
         /// What Cetak Ulang changes. SparePart null = leave as is. TrialScanIds null = leave Trial as is;
         /// an empty list removes Trial from the box.
         /// </summary>
-        public sealed record BoxSpecialChange(bool? SparePart, IReadOnlyCollection<int>? TrialScanIds, string? TrialNote);
+        public sealed record BoxSpecialChange(bool? SparePart, IReadOnlyCollection<long>? TrialScanIds, string? TrialNote);
 
         public static BoxSpecialState? LoadBoxSpecialState(string boxSerial, int lineProductionId)
         {
@@ -240,7 +240,7 @@ namespace LineProductionWPF
                 cmd.Parameters.AddWithValue("@box", boxId);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
-                    pieces.Add(new BoxPiece(r.GetInt32(0), r.GetString(1).Trim(), Convert.ToInt32(r.GetValue(2)) == 1));
+                    pieces.Add(new BoxPiece(r.GetInt64(0), r.GetString(1).Trim(), Convert.ToInt32(r.GetValue(2)) == 1));
             }
             return new BoxSpecialState(boxId, printCount, sparePart, trial, trialNote, pieces);
         }
@@ -263,7 +263,7 @@ namespace LineProductionWPF
                 cmd.Parameters.AddWithValue("@box", boxId);
                 cmd.ExecuteNonQuery();
             }
-            foreach (int scanId in change.TrialScanIds)
+            foreach (long scanId in change.TrialScanIds)
             {
                 // only pieces that really are in this box
                 using var cmd = Command(con, tx,

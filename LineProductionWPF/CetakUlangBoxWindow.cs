@@ -373,8 +373,8 @@ namespace LineProductionWPF
             foreach (var cb in _trialList.Children.OfType<CheckBox>()) cb.IsChecked = value;
         }
 
-        private List<int> CheckedTrialIds() =>
-            _trialList.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToList();
+        private List<long> CheckedTrialIds() =>
+            _trialList.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (long)c.Tag).ToList();
 
         private string StateProblem(bool hasQr) =>
             !hasQr ? "Isi QR / serial box dulu."
