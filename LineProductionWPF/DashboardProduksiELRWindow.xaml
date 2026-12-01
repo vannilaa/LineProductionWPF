@@ -329,8 +329,8 @@
                                VerticalAlignment="Center"/>
                     </Grid>
 
-                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                        <Button Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"/>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Top">
+                        <Button Content="Catatan/Kendala" Style="{StaticResource HeaderButton}" Margin="3,7,3,3"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
@@ -402,8 +402,8 @@
                         <TextBlock x:Name="txtSelisihTitle" Text="SELISIH" Style="{StaticResource CardTitle}"/>
                         <Border Style="{StaticResource TotalChip}">
                             <DockPanel>
-                                <TextBlock x:Name="txtSelisihCaption" Style="{StaticResource TotalCaption}"/>
-                                <TextBlock x:Name="txtSelisihJam" Text="0" Style="{StaticResource TotalValue}" Foreground="Black"/>
+                                <TextBlock x:Name="txtSelisihCaption" Style="{StaticResource TotalCaption}" Text="Difference"/>
+                                <TextBlock x:Name="txtSelisihJam" Text="-0s" Style="{StaticResource TotalValue}" Foreground="Black"/>
                             </DockPanel>
                         </Border>
                         <TextBlock x:Name="txtSelisih" Text="0" Style="{StaticResource CardBig}"/>
