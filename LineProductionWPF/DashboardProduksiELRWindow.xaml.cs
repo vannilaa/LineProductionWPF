@@ -60,7 +60,7 @@ namespace LineProductionWPF
         private bool _scanBusy;
         private int _scanVersion;          // +1 per saved scan: tells whether a database read is older than a scan
         private bool _syncBoxProgress;     // next Render() takes the box progress from the (fresh) database read
-        private readonly DispatcherTimer _popupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        private readonly DispatcherTimer _popupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
         private readonly DispatcherTimer _clockTimer = new DispatcherTimer();
         // After a box completes the scan list stays visible for a moment (so the last scan is not gone at once), then clears.
         private readonly DispatcherTimer _clearListTimer = new DispatcherTimer

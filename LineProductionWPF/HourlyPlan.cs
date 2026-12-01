@@ -95,7 +95,10 @@ namespace LineProductionWPF
             }
 
             bool today = date.Date == now.Date;
-            if (today && current != null && !current.IsComplete &&
+            // the running job is behind its run and has no row this hour: show what is left of it now. Not for a job
+            // that has not started yet (e.g. Mulai 10:00 picked in DailyScheduler): it waits for its own hour.
+            bool currentStarted = current != null && (current.Discan > 0 || !current.FlowStart.HasValue || current.FlowStart.Value <= now);
+            if (today && current != null && !current.IsComplete && currentStarted &&
                 !rows.Any(r => r.Hour == now.Hour && string.Equals(r.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase) &&
                                (r.Urutan == current.Urutan || r.SourceUrutan == current.Urutan)))
             {
@@ -126,7 +129,7 @@ namespace LineProductionWPF
                 // can be in the schedule twice, and only the row of the job that runs now may light up.
                 // An unplanned row (Urutan 0, "di luar rencana") of that part this hour = scans of the running job
                 // when it runs late, so it lights up too.
-                row.IsCurrentJob = row.IsCurrentHour && current != null && !current.IsComplete &&
+                row.IsCurrentJob = row.IsCurrentHour && current != null && !current.IsComplete && currentStarted &&
                                    string.Equals(row.Barcode, current.Barcode, StringComparison.OrdinalIgnoreCase) &&
                                    (row.Urutan == current.Urutan || (row.Urutan == 0 && row.SourceUrutan == current.Urutan));
                 bool hourOver = date.Date < now.Date || (today && row.Hour < now.Hour);
