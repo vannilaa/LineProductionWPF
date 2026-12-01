@@ -334,7 +334,6 @@
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                         <Button Content="Kendala" Style="{StaticResource HeaderButton}"/>
-                        <Button Content="Ganti Target" Style="{StaticResource HeaderButton}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
