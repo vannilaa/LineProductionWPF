@@ -378,7 +378,7 @@ namespace LineProductionWPF
 
         private string StateProblem(bool hasQr) =>
             !hasQr ? "Isi QR / serial box dulu."
-            : _stateError != null ? "Status box tidak bisa dibaca: " + _stateError + "\n(Sudah jalankan sql/018_box_trial.sql?)"
+            : _stateError != null ? "Status box tidak bisa dibaca: " + _stateError
             : "Box tidak ditemukan di line ini.";
 
         private void UpdatePrintEnabled()
