@@ -23,10 +23,12 @@ namespace LineProductionWPF
         private readonly DateTime _date;
         private readonly int _lineId;
         private readonly string _checker;
+        private readonly IList<KanbanJob> _jobs;
+        private readonly KanbanJob? _current;
 
         private readonly RadioButton _rbCatatan = new RadioButton { Content = "Catatan", FontSize = 15, Margin = new Thickness(0, 0, 18, 0), IsChecked = true };
         private readonly RadioButton _rbKendala = new RadioButton { Content = "Kendala", FontSize = 15 };
-        private readonly TextBox _txtJam = new TextBox { Width = 80, FontSize = 15, MaxLength = 5, HorizontalAlignment = HorizontalAlignment.Left };
+        private readonly TimeField _jam = new TimeField(DateTime.Now.TimeOfDay) { HorizontalAlignment = HorizontalAlignment.Left };   // scroll wheels, like DailyScheduler
         private readonly ComboBox _cmbJob = new ComboBox { FontSize = 14 };
         private readonly TextBox _txtItems = new TextBox { FontSize = 14, MaxLength = 500 };
         private readonly ComboBox _cmbKategori = new ComboBox { FontSize = 14, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
@@ -45,6 +47,8 @@ namespace LineProductionWPF
             _date = date;
             _lineId = line.Id;
             _checker = checker;
+            _jobs = jobs;
+            _current = current;
 
             Title = "Tambah Catatan/Kendala - " + line.Name;
             Width = 620;
@@ -60,7 +64,7 @@ namespace LineProductionWPF
             kind.Children.Add(_rbCatatan);
             kind.Children.Add(_rbKendala);
             AddRow(form, "Jenis", kind, false);
-            AddRow(form, "Jam kejadian", _txtJam, false);
+            AddRow(form, "Jam kejadian", _jam, false);
             AddRow(form, "Job", _cmbJob, false);
 
             var items = new StackPanel();
@@ -112,8 +116,6 @@ namespace LineProductionWPF
             _cmbKategori.Items.Add("(tidak dipilih)");
             foreach (string k in LineNote.Categories) _cmbKategori.Items.Add(k);
             _cmbKategori.SelectedIndex = 0;
-
-            _txtJam.Text = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
 
             _rbCatatan.Checked += (s, e) => ApplyKind();
             _rbKendala.Checked += (s, e) => ApplyKind();
@@ -178,6 +180,9 @@ namespace LineProductionWPF
             finally { _settingNg = false; }
         }
 
+        private KanbanJob? JobRunningAt(DateTime time) =>
+            _jobs.FirstOrDefault(j => j.Mulai.HasValue && j.Mulai.Value <= time && (!j.Selesai.HasValue || time < j.Selesai.Value));
+
         private void ShowError(string message, Control focus)
         {
             _error.Text = message;
@@ -187,13 +192,10 @@ namespace LineProductionWPF
 
         private void Save()
         {
-            if (!TimeSpan.TryParseExact(_txtJam.Text.Trim(), @"h\:mm", CultureInfo.InvariantCulture, out TimeSpan jam) || jam >= TimeSpan.FromDays(1))
-            {
-                ShowError("Jam kejadian harus seperti 09:15.", _txtJam);
-                return;
-            }
-
+            TimeSpan jam = _jam.Value;
             KanbanJob? job = (_cmbJob.SelectedItem as JobChoice)?.Job;
+            // whole-line note: remember the job it was made in (running at Jam kejadian, else the running job now)
+            KanbanJob? context = job == null ? JobRunningAt(_date.Date + jam) ?? _current : null;
             string text = _txtText.Text.Trim();
             var note = new LineNote
             {
@@ -205,6 +207,8 @@ namespace LineProductionWPF
                 Model = job?.Model ?? "",
                 PosisiPart = job?.PosisiPart ?? "",
                 JobNo = job?.JobNo ?? "",
+                ContextBarcode = context?.Barcode,
+                ContextOccurrence = context?.Occurrence,
                 NoteText = text,
                 CheckerName = _checker
             };

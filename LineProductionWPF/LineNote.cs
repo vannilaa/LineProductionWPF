@@ -26,6 +26,10 @@ namespace LineProductionWPF
         public string PosisiPart { get; set; } = "";
         public string JobNo { get; set; } = "";
 
+        // whole-line note: the job it was made in (running at Jam kejadian); shown with that job in Cek Scan and per Jam
+        public string? ContextBarcode { get; set; }
+        public int? ContextOccurrence { get; set; }
+
         public string Kategori { get; set; } = "";
         public int? NgQty { get; set; }
         public string ItemText { get; set; } = "";

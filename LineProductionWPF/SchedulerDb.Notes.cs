@@ -14,7 +14,7 @@ namespace LineProductionWPF
             using var cmd = con.CreateCommand();
             cmd.CommandText =
                 "SELECT id, kind, jam_kejadian, barcode, occurrence, part_number, model, posisi_part, job_no, " +
-                "       kategori, ng_qty, item_text, note_text, countermeasure, checker_name " +
+                "       kategori, ng_qty, item_text, note_text, countermeasure, checker_name, context_barcode, context_occurrence " +
                 "FROM dbo.line_note " +
                 "WHERE tanggal = @tanggal AND line_production_id = @lp AND is_deleted = 0 " +
                 "ORDER BY jam_kejadian, id";
@@ -39,7 +39,9 @@ namespace LineProductionWPF
                     ItemText = r.IsDBNull(11) ? "" : r.GetString(11),
                     NoteText = r.GetString(12),
                     Countermeasure = r.IsDBNull(13) ? "" : r.GetString(13),
-                    CheckerName = r.GetString(14)
+                    CheckerName = r.GetString(14),
+                    ContextBarcode = r.IsDBNull(15) ? null : r.GetString(15),
+                    ContextOccurrence = r.IsDBNull(16) ? null : r.GetInt32(16)
                 });
             }
             return list;
@@ -56,10 +58,10 @@ namespace LineProductionWPF
             using (SqlCommand cmd = Command(con, tx,
                 "INSERT INTO dbo.line_note (tanggal, line_production_id, kind, jam_kejadian, barcode, occurrence, " +
                 "  part_number, model, posisi_part, job_no, kategori, ng_qty, item_text, note_text, countermeasure, " +
-                "  checker_name, windows_user, machine_name) " +
+                "  context_barcode, context_occurrence, checker_name, windows_user, machine_name) " +
                 "OUTPUT INSERTED.id " +
                 "VALUES (@tanggal, @lp, @kind, @jam, @barcode, @occ, @pn, @model, @pos, @job, @kat, @ng, @items, @text, @cm, " +
-                "  @checker, @wuser, @machine)"))
+                "  @ctxBarcode, @ctxOcc, @checker, @wuser, @machine)"))
             {
                 cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
                 cmd.Parameters.AddWithValue("@lp", lineProductionId);
@@ -76,6 +78,8 @@ namespace LineProductionWPF
                 cmd.Parameters.AddWithValue("@items", DbText(note.ItemText));
                 cmd.Parameters.AddWithValue("@text", note.NoteText);
                 cmd.Parameters.AddWithValue("@cm", DbText(note.Countermeasure));
+                cmd.Parameters.AddWithValue("@ctxBarcode", (object?)note.ContextBarcode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@ctxOcc", note.ContextBarcode == null ? DBNull.Value : (object?)note.ContextOccurrence ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@checker", note.CheckerName);
                 cmd.Parameters.AddWithValue("@wuser", Environment.UserName);
                 cmd.Parameters.AddWithValue("@machine", Environment.MachineName);

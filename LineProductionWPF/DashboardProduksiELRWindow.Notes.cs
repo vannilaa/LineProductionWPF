@@ -28,8 +28,8 @@ namespace LineProductionWPF
 
         /// <summary>
         /// Puts every note in one row of the per-Jam table: the hour of its Jam kejadian and its job
-        /// (barcode + occurrence = the schedule row). A note for the whole line goes to the job that was running
-        /// at that time. No matching row: the first row of that hour. No row in that hour at all: not shown here
+        /// (barcode + occurrence = the schedule row). A note for the whole line goes to the job it was made in
+        /// (context job, saved with the note). No matching row: the first row of that hour. No row in that hour at all: not shown here
         /// (it is still in the Catatan/Kendala window). One note per line; the Countermeasure column keeps the
         /// same lines (empty for a Catatan) so a countermeasure sits next to its problem.
         /// </summary>
@@ -41,11 +41,14 @@ namespace LineProductionWPF
                 List<HourSlotRow> inHour = rows.Where(r => r.Hour == note.JamKejadian.Hour).ToList();
                 if (inHour.Count == 0) continue;
 
-                KanbanJob? job = note.Barcode != null
-                    ? _jobs.FirstOrDefault(j => SameBarcode(j.Barcode, note.Barcode) && j.Occurrence == note.Occurrence)
+                // the note's job, or for a whole-line note the job it was made in (older rows without it: running at that time)
+                string? jobBarcode = note.Barcode ?? note.ContextBarcode;
+                int? jobOccurrence = note.Barcode != null ? note.Occurrence : note.ContextOccurrence;
+                KanbanJob? job = jobBarcode != null
+                    ? _jobs.FirstOrDefault(j => SameBarcode(j.Barcode, jobBarcode) && j.Occurrence == jobOccurrence)
                     : _jobs.FirstOrDefault(j => j.Mulai.HasValue && j.Mulai.Value <= note.JamKejadian &&
                                                 (!j.Selesai.HasValue || note.JamKejadian < j.Selesai.Value));
-                string? barcode = note.Barcode ?? job?.Barcode;
+                string? barcode = jobBarcode ?? job?.Barcode;
 
                 HourSlotRow? target = null;
                 if (job != null)
