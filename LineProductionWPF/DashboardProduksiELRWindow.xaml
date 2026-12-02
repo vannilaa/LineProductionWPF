@@ -276,9 +276,9 @@
                         <!-- line number -->
                         <ColumnDefinition Width="Auto"/>
                         <!-- part number + model / job no -->
-                        <ColumnDefinition Width="150"/>
-                        <!-- posisi / part -->
-                        <ColumnDefinition Width="*" MinWidth="170"/>
+                        <ColumnDefinition x:Name="colPosisi" Width="150"/>
+                        <!-- posisi / part (collapsed while there is no job) -->
+                        <ColumnDefinition x:Name="colCustomer" Width="*" MinWidth="170"/>
                         <!-- customer logo + name (takes the free space) -->
                         <ColumnDefinition Width="Auto"/>
                         <!-- buttons 1 -->
@@ -509,35 +509,35 @@
                               RowStyle="{StaticResource HourRow}"
                               CellStyle="{StaticResource HourJobCell}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Jam"   Binding="{Binding JamText}"   Width="0.5*" CellStyle="{StaticResource GridCell}">
+                                <DataGridTextColumn Header="Jam"   Binding="{Binding JamText}"   Width="0.5*" MinWidth="45" CellStyle="{StaticResource GridCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/></Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Cycle" Binding="{Binding CycleText}" Width="1.3*" CellStyle="{StaticResource GridCell}">
+                                <DataGridTextColumn Header="Cycle" Binding="{Binding CycleText}" Width="1.3*" MinWidth="106" CellStyle="{StaticResource GridCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/></Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" CellStyle="{StaticResource HourJobFirstCell}">
+                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" MinWidth="150" CellStyle="{StaticResource HourJobFirstCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*">
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*" MinWidth="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
+                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="120"/>
 
-                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*"/>
+                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*" MinWidth="65"/>
                                 <!-- Actual = real scans in this hour. Hour over: green = ahead of target, blue = target reached, red = below target. -->
-                                <DataGridTemplateColumn Header="Actual" Width="1.1*">
+                                <DataGridTemplateColumn Header="Actual" Width="1.1*" MinWidth="65">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -569,19 +569,21 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <!-- Catatan / Kendala of this job + hour (dbo.line_note, sql/019), one entry per line; Countermeasure lines up next to it -->
-                                <DataGridTextColumn Header="Catatan/Kendala" Binding="{Binding NoteText}" Width="1.3*">
+                                <DataGridTextColumn Header="Catatan/Kendala" Binding="{Binding NoteText}" Width="2.2*" MinWidth="200">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="Margin" Value="0,4"/>
                                             <Setter Property="VerticalAlignment" Value="Center"/>
                                             <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Countermeasure" Binding="{Binding CountermeasureText}" Width="1.2*">
+                                <DataGridTextColumn Header="Countermeasure" Binding="{Binding CountermeasureText}" Width="1.0*" MinWidth="135">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="Margin" Value="0,4"/>
                                             <Setter Property="VerticalAlignment" Value="Center"/>
                                             <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>

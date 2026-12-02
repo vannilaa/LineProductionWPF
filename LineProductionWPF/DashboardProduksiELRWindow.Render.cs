@@ -66,6 +66,10 @@ namespace LineProductionWPF
             UpdateCustomer(_current?.Customer);
             PartNomor.Text = _current?.PartNumber
                              ?? (_line != null && _jobsRead && _jobs.Count == 0 ? "TIDAK ADA JADWAL HARI INI" : "-");
+            // no job: the long "TIDAK ADA JADWAL HARI INI" title needs the room of the posisi / customer columns,
+            // otherwise the buttons and the clock are pushed off the right edge
+            colPosisi.Width = _current == null ? new GridLength(0) : new GridLength(150);
+            colCustomer.MinWidth = _current == null ? 0 : 170;
             Posisi.Text = _current == null || string.IsNullOrWhiteSpace(_current.Posisi) ? "-" : _current.Posisi;
             PartHeader.Text = _current == null || string.IsNullOrWhiteSpace(_current.Part) ? "-" : _current.Part;
             Model.Text = _current == null || string.IsNullOrWhiteSpace(_current.Model) ? "-" : _current.Model;
