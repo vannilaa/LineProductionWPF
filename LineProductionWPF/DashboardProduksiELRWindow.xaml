@@ -330,13 +330,13 @@
                     </Grid>
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
-                        <Button x:Name="btnCatatan" Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"
-                            Click="btnCatatan_Click"/>
+                        <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
+                            Click="btnCetakUlang_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
-                        <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
-                            Click="btnCetakUlang_Click"/>
+                        <Button x:Name="btnCatatan" Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"
+                            Click="btnCatatan_Click"/>
                         <Button x:Name="btnPause" Content="Jeda Counter" Style="{StaticResource StopButton}"
                             Click="btnPause_Click"/>
                     </StackPanel>
