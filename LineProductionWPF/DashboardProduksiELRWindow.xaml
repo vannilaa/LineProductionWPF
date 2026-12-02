@@ -276,9 +276,9 @@
                         <!-- line number -->
                         <ColumnDefinition Width="Auto"/>
                         <!-- part number + model / job no -->
-                        <ColumnDefinition Width="150"/>
-                        <!-- posisi / part -->
-                        <ColumnDefinition Width="*" MinWidth="170"/>
+                        <ColumnDefinition x:Name="colPosisi" Width="150"/>
+                        <!-- posisi / part (collapsed while there is no job) -->
+                        <ColumnDefinition x:Name="colCustomer" Width="*" MinWidth="170"/>
                         <!-- customer logo + name (takes the free space) -->
                         <ColumnDefinition Width="Auto"/>
                         <!-- buttons 1 -->
@@ -329,13 +329,14 @@
                                VerticalAlignment="Center"/>
                     </Grid>
 
-                    <StackPanel Grid.Column="4" VerticalAlignment="Top">
-                        <Button Content="Catatan/Kendala" Style="{StaticResource HeaderButton}" Margin="3,7,3,3"/>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                        <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
+                            Click="btnCetakUlang_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
-                        <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
-                            Click="btnCetakUlang_Click"/>
+                        <Button x:Name="btnCatatan" Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"
+                            Click="btnCatatan_Click"/>
                         <Button x:Name="btnPause" Content="Jeda Counter" Style="{StaticResource StopButton}"
                             Click="btnPause_Click"/>
                     </StackPanel>
@@ -508,35 +509,35 @@
                               RowStyle="{StaticResource HourRow}"
                               CellStyle="{StaticResource HourJobCell}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Jam"   Binding="{Binding JamText}"   Width="0.5*" CellStyle="{StaticResource GridCell}">
+                                <DataGridTextColumn Header="Jam"   Binding="{Binding JamText}"   Width="0.5*" MinWidth="45" CellStyle="{StaticResource GridCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/></Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Cycle" Binding="{Binding CycleText}" Width="1.3*" CellStyle="{StaticResource GridCell}">
+                                <DataGridTextColumn Header="Cycle" Binding="{Binding CycleText}" Width="1.3*" MinWidth="106" CellStyle="{StaticResource GridCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/></Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" CellStyle="{StaticResource HourJobFirstCell}">
+                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" MinWidth="150" CellStyle="{StaticResource HourJobFirstCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*">
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*" MinWidth="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
+                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="120"/>
 
-                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*"/>
+                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="1.0*" MinWidth="65"/>
                                 <!-- Actual = real scans in this hour. Hour over: green = ahead of target, blue = target reached, red = below target. -->
-                                <DataGridTemplateColumn Header="Actual" Width="1.1*">
+                                <DataGridTemplateColumn Header="Actual" Width="1.1*" MinWidth="65">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -567,17 +568,24 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Problem" Width="1*">
+                                <!-- Catatan / Kendala of this job + hour (dbo.line_note, sql/019), one entry per line; Countermeasure lines up next to it -->
+                                <DataGridTextColumn Header="Catatan/Kendala" Binding="{Binding NoteText}" Width="2.2*" MinWidth="200">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="Margin" Value="0,4"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Countermeasure" Width="1.2*">
+                                <DataGridTextColumn Header="Countermeasure" Binding="{Binding CountermeasureText}" Width="1.0*" MinWidth="135">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="Margin" Value="0,4"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="ToolTip" Value="{Binding NoteToolTip}"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
@@ -598,26 +606,26 @@
                               RowStyle="{StaticResource GridRow}"
                               CellStyle="{StaticResource GridCell}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*">
+                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" MinWidth="150">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*">
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*" MinWidth="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*"/>
-                                <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*"/>
+                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="120"/>
+                                <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*" MinWidth="70"/>
+                                <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*" MinWidth="65"/>
 
                                 <!-- Original plan: planned start - planned end (every job on time, back to back) -->
-                                <DataGridTemplateColumn Header="Rencana" Width="1.5*">
+                                <DataGridTemplateColumn Header="Rencana" Width="1.5*" MinWidth="120">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -628,7 +636,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- Actual start: finished / running job only (a job starts when the one before it finished); waiting = blank -->
-                                <DataGridTemplateColumn Header="Mulai" Width="1.2*">
+                                <DataGridTemplateColumn Header="Mulai" Width="1.2*" MinWidth="70">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -640,7 +648,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- End: finished = real (normal text); running = estimate (italic, "estimasi selesai"); waiting = blank -->
-                                <DataGridTemplateColumn Header="Selesai" Width="1.3*">
+                                <DataGridTemplateColumn Header="Selesai" Width="1.3*" MinWidth="75">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -652,7 +660,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- Planned end minus expected end: green - = ahead, red + = late, blue 0 = on time -->
-                                <DataGridTemplateColumn Header="Selisih" Width="1.4*">
+                                <DataGridTemplateColumn Header="Selisih" Width="1.4*" MinWidth="75">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -832,6 +840,9 @@
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Peringatan">
                                                     <Setter Property="Foreground" Value="#D97706"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Kendala">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Revisi">
                                                     <Setter Property="Foreground" Value="#7C3AED"/>

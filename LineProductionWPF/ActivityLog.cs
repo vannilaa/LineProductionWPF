@@ -9,7 +9,7 @@ namespace LineProductionWPF
     public sealed class ActivityEntry
     {
         public DateTime Time { get; init; }
-        public string Kind { get; init; } = "";      // Job, Scan, Ditolak, Peringatan, Revisi, Box, Error, Info
+        public string Kind { get; init; } = "";      // Job, Scan, Ditolak, Peringatan, Revisi, Box, Catatan, Kendala, Error, Info
         public string Message { get; init; } = "";
         public string TimeText => Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     }

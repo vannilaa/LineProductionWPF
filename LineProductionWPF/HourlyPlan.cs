@@ -19,6 +19,9 @@ namespace LineProductionWPF
         public int Actual { get; set; }
         public int Target { get; set; }
         public string Note { get; set; } = "";        // "di luar rencana" for scans in an hour the plan did not have them
+        public string NoteText { get; set; } = "";            // Catatan/Kendala column: one note per line (set by AssignNotes)
+        public string CountermeasureText { get; set; } = "";  // Countermeasure column: same lines as NoteText ("" for a Catatan)
+        public string? NoteToolTip => NoteText.Length == 0 ? null : NoteText + (CountermeasureText.Trim().Length > 0 ? "\n\nCountermeasure:\n" + CountermeasureText.Trim() : "");
 
         public bool IsFirstOfHour { get; set; }
         public bool IsCurrentHour { get; set; }
@@ -33,7 +36,7 @@ namespace LineProductionWPF
             JamText = o.JamText; CycleText = o.CycleText; PartNumber = o.PartNumber; Model = o.Model;
             PosisiPart = o.PosisiPart; Actual = o.Actual; Target = o.Target; Note = o.Note;
             IsFirstOfHour = o.IsFirstOfHour; IsCurrentHour = o.IsCurrentHour; IsCurrentJob = o.IsCurrentJob;
-            ActualKind = o.ActualKind;
+            ActualKind = o.ActualKind; NoteText = o.NoteText; CountermeasureText = o.CountermeasureText;
         }
     }
 

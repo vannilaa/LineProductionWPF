@@ -31,6 +31,7 @@ namespace LineProductionWPF
         private List<KanbanJob> _jobs = new List<KanbanJob>();
         private KanbanJob _current;                                   // the job on the boards
         private Dictionary<(string Barcode, int Urutan, int Hour), int> _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
+        private List<LineNote> _notes = new List<LineNote>();             // Catatan/Kendala of today (per-Jam table)
         private List<HourSlotRow> _hourRows = new List<HourSlotRow>();   // "Jadwal Produksi (per Jam)" tab
         private Dictionary<string, KanbanJob> _scanProducts = new Dictionary<string, KanbanJob>(StringComparer.OrdinalIgnoreCase);   // names of scanned parts
         private bool _jobsRead;                                       // the jobs of _line/_date were read at least once (empty = really no schedule)
@@ -210,6 +211,7 @@ namespace LineProductionWPF
             if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();   // web tab is open: show the new line
             _jobs = new List<KanbanJob>();
             _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
+            _notes = new List<LineNote>();
             _terimaBoxRows.Clear();
             _labelStatus.Clear();
             _lastScheduleRevisionVersion = null;
@@ -252,6 +254,7 @@ namespace LineProductionWPF
                         _jobs = jobs;
                         if (snap.HourlyScans != null) _hourlyScans = snap.HourlyScans;
                         if (snap.ScanProducts != null) _scanProducts = snap.ScanProducts;
+                        if (snap.Notes != null) _notes = snap.Notes;
                         _jobsRead = true;
                         if (snap.CompletedBoxes != null)
                             SyncTerimaBoxRows(snap.CompletedBoxes);
@@ -295,6 +298,7 @@ namespace LineProductionWPF
             AskChecker();
             _jobs = new List<KanbanJob>();
             _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
+            _notes = new List<LineNote>();
             _terimaBoxRows.Clear();
             _labelStatus.Clear();
             _lastScheduleRevisionVersion = null;
