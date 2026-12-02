@@ -841,6 +841,9 @@
                                                 <DataTrigger Binding="{Binding Kind}" Value="Peringatan">
                                                     <Setter Property="Foreground" Value="#D97706"/>
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Kendala">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Revisi">
                                                     <Setter Property="Foreground" Value="#7C3AED"/>
                                                 </DataTrigger>

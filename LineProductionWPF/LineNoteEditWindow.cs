@@ -258,8 +258,21 @@ namespace LineProductionWPF
                 return;
             }
 
-            ActivityLog.Add("Catatan", note.Kind + " " + note.JamText + " " + note.JobText + ": " + note.NoteText + " oleh " + _checker);
+            // the log kind is the note's own kind (Catatan or Kendala), so a Kendala is not logged as "Catatan"
+            ActivityLog.Add(note.Kind, LogText(note, _checker));
             DialogResult = true;
+        }
+
+        /// <summary>Log line: "08:17 job: masalah | Item: 4 | Penanggulangan: ... oleh Checker" (item and countermeasure only when filled in).</summary>
+        private static string LogText(LineNote note, string checker)
+        {
+            string text = note.JamText + " " + note.JobText + ": " + note.NoteText;
+            if (note.IsKendala)
+            {
+                if (note.ItemText.Length > 0) text += " | Item: " + note.ItemText;
+                if (note.Countermeasure.Length > 0) text += " | Penanggulangan: " + note.Countermeasure;
+            }
+            return text + " oleh " + checker;
         }
     }
 }
