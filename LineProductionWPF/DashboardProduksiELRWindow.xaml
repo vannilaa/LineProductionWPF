@@ -522,14 +522,14 @@
                                 <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" MinWidth="150" CellStyle="{StaticResource HourJobFirstCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*" MinWidth="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
@@ -606,26 +606,26 @@
                               RowStyle="{StaticResource GridRow}"
                               CellStyle="{StaticResource GridCell}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*">
+                                <DataGridTextColumn Header="Part Number" Binding="{Binding PartNumber}" Width="1.7*" MinWidth="150">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*">
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="1.0*" MinWidth="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*"/>
-                                <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*"/>
+                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="120"/>
+                                <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*" MinWidth="70"/>
+                                <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*" MinWidth="65"/>
 
                                 <!-- Original plan: planned start - planned end (every job on time, back to back) -->
-                                <DataGridTemplateColumn Header="Rencana" Width="1.5*">
+                                <DataGridTemplateColumn Header="Rencana" Width="1.5*" MinWidth="120">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -636,7 +636,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- Actual start: finished / running job only (a job starts when the one before it finished); waiting = blank -->
-                                <DataGridTemplateColumn Header="Mulai" Width="1.2*">
+                                <DataGridTemplateColumn Header="Mulai" Width="1.2*" MinWidth="70">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -648,7 +648,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- End: finished = real (normal text); running = estimate (italic, "estimasi selesai"); waiting = blank -->
-                                <DataGridTemplateColumn Header="Selesai" Width="1.3*">
+                                <DataGridTemplateColumn Header="Selesai" Width="1.3*" MinWidth="75">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
@@ -660,7 +660,7 @@
                                 </DataGridTemplateColumn>
 
                                 <!-- Planned end minus expected end: green - = ahead, red + = late, blue 0 = on time -->
-                                <DataGridTemplateColumn Header="Selisih" Width="1.4*">
+                                <DataGridTemplateColumn Header="Selisih" Width="1.4*" MinWidth="75">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center">
