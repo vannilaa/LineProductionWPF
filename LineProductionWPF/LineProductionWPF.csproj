@@ -13,6 +13,11 @@
 	<AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
+  <!-- Database connection settings and window, shared by DailyScheduler and LineProductionWPF -->
+  <ItemGroup>
+    <Compile Include="..\..\DailyScheduler\Connection.Shared\*.cs" Link="Connection\%(Filename).cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Remove="Sounds\box-full.wav" />
     <None Remove="Sounds\scan-ok.wav" />
