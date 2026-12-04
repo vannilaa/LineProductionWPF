@@ -338,10 +338,17 @@
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                         <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
+                            HorizontalAlignment="Right"
                             Click="btnCetakUlang_Click"/>
-                        <!-- Sub Assy only -->
-                        <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
-                            Visibility="Collapsed" Click="btnContainer_Click"/>
+                        <!-- Sub Assy only: operator name, then Container -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock x:Name="txtOperator" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
+                                   TextAlignment="Right" MaxWidth="130" TextWrapping="Wrap" Margin="3,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{Binding Foreground, ElementName=txtChecker}"/>
+                            <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
+                                Visibility="Collapsed" Click="btnContainer_Click"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
@@ -356,13 +363,9 @@
                                FontSize="18" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="txtClockTime" Text="14:56:12"
                                FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="txtCheckerSub" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="170" TextWrapping="Wrap"
-                               Text="{Binding Text, ElementName=txtChecker}"
-                               Foreground="{Binding Foreground, ElementName=txtChecker}"/>
                     </StackPanel>
 
-                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (checker under the clock, status in the scan panel) -->
+                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (operator left of Container, status in the scan panel) -->
                     <StackPanel Grid.Column="7" Margin="0,0,7,0" VerticalAlignment="Center">
                         <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
                             Visibility="Collapsed" Click="btnSettings_Click"/>

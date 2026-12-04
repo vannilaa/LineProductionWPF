@@ -27,7 +27,7 @@ namespace LineProductionWPF
             Visibility minimal = subAssy ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement element in new UIElement[] { gridKpi, bdFooter, bdScanCount, lstScans, bdBoxCount, bdTrialLegend, txtTrialLegend })
                 element.Visibility = normal;
-            foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, txtCheckerSub, btnSettingsSub, btnKeluarSub, btnContainer })
+            foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, txtOperator, btnSettingsSub, btnKeluarSub, btnContainer })
                 element.Visibility = minimal;
 
             // Scan box: on top for normal products, at the bottom (under the cards) for Sub Assy.

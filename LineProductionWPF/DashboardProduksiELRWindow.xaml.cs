@@ -148,6 +148,7 @@ namespace LineProductionWPF
         {
             string checker = _line != null ? AppSettings.Current.CheckerFor(_line.MapCode) : "";
             txtChecker.Text = "Checker: " + (checker.Length > 0 ? checker : "BELUM DIISI");
+            txtOperator.Text = "Operator:\n" + (checker.Length > 0 ? checker : "BELUM DIISI");   // Sub Assy header
             txtChecker.Foreground = checker.Length > 0
                 ? new SolidColorBrush(Color.FromRgb(0x37, 0x41, 0x51))
                 : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
