@@ -25,6 +25,8 @@ namespace LineProductionWPF
 
             using var con = new SqlConnection(ConnectionString);
             con.Open();
+            if (LoadSubAssyBoxForReprint(con, boxSerial, lineCode) is { } subAssyBox) return subAssyBox;
+
             using var cmd = con.CreateCommand();
             cmd.CommandText =
                 "SELECT TOP (1) " +
@@ -69,21 +71,23 @@ namespace LineProductionWPF
                 "       COALESCE(p.model, sa.model, N''), " +
                 "       COALESCE(p.position, sa.position, N''), " +
                 "       COALESCE(p.part, sa.part, N''), " +
-                "       b.closed_at, " +
+                "       b.closed_at AS closed_at, " +
                 "       b.print_count, " +
                 "       ISNULL(bp.reprint_count, 0), " +
                 "       ISNULL(bp.reprint_reason, N''), " +
                 "       ISNULL(b.checker_name, N''), " +
                 // Qty on the label: the pieces really scanned into the box (a leftover box holds fewer), same as Cetak Ulang.
                 "       COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, 0), " +
-                "       b.spare_part, b.trial " +
+                "       b.spare_part, b.trial, b.id " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 SubAssyApply("b.barcode") +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
                 "             FROM dbo.box_print_job WHERE box_id = b.id ORDER BY id DESC) bp " +
                 "WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.closed_at IS NOT NULL " +
-                "ORDER BY b.closed_at DESC, b.id DESC";
+                "UNION ALL " +
+                SubAssyCompletedBoxes +
+                "ORDER BY closed_at DESC, id DESC";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.CommandTimeout = 30;
@@ -129,6 +133,13 @@ namespace LineProductionWPF
             using var con = new SqlConnection(ConnectionString);
             con.Open();
             using var tx = con.BeginTransaction();
+
+            // Sub Assy boxes keep their print data in their own table.
+            if (RecordSubAssyBoxPrint(con, tx, boxSerial, lineCode, checkerName, printer, reason, note, change))
+            {
+                tx.Commit();
+                return true;
+            }
 
             int boxId, printCount;
             using (var cmd = Command(con, tx,
@@ -187,7 +198,9 @@ namespace LineProductionWPF
             using var con = new SqlConnection(ConnectionString);
             con.Open();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "SELECT print_count FROM dbo.box WHERE serial = @serial AND map_code = @lp";
+            cmd.CommandText =
+                "SELECT print_count FROM dbo.box WHERE serial = @serial AND map_code = @lp " +
+                "UNION ALL SELECT print_count FROM dbo.box_sub_assy WHERE serial = @serial AND map_code = @lp";
             cmd.Parameters.AddWithValue("@serial", boxSerial);
             cmd.Parameters.AddWithValue("@lp", lineCode);
             object? v = cmd.ExecuteScalar();
@@ -198,7 +211,8 @@ namespace LineProductionWPF
         public sealed record BoxPiece(long ScanId, string Sticker, bool IsTrial);
 
         /// <summary>Spare Part / Trial state of a box (sql/017, sql/018 in DailyScheduler).</summary>
-        public sealed record BoxSpecialState(int BoxId, int PrintCount, bool SparePart, bool Trial, string? TrialNote, List<BoxPiece> Pieces);
+        public sealed record BoxSpecialState(int BoxId, int PrintCount, bool SparePart, bool Trial, string? TrialNote, List<BoxPiece> Pieces,
+                                             bool IsSubAssy = false);
 
         /// <summary>
         /// What Cetak Ulang changes. SparePart null = leave as is. TrialScanIds null = leave Trial as is;
@@ -212,6 +226,7 @@ namespace LineProductionWPF
             if (boxSerial.Length == 0) return null;
             using var con = new SqlConnection(ConnectionString);
             con.Open();
+            if (LoadSubAssyBoxState(con, boxSerial, lineCode) is { } subAssyState) return subAssyState;
 
             int boxId, printCount;
             bool sparePart, trial;

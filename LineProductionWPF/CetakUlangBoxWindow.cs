@@ -85,7 +85,7 @@ namespace LineProductionWPF
         private SchedulerDb.BoxSpecialState? _state;
         private string _stateSerial = "";
         private string? _stateError;
-        private int _trialListBoxId = -1;
+        private string _trialListBox = "";   // box the Trial list was built for (ids repeat between box and box_sub_assy)
 
         private readonly TextBlock _txtError;
         private readonly Button _btnPrint;
@@ -342,9 +342,9 @@ namespace LineProductionWPF
 
         private void BuildTrialList()
         {
-            int boxId = _state?.BoxId ?? -1;
-            if (boxId == _trialListBoxId) return;   // same box: keep what the user ticked
-            _trialListBoxId = boxId;
+            string box = _state == null ? "" : (_state.IsSubAssy ? "S" : "B") + _state.BoxId;
+            if (box == _trialListBox) return;   // same box: keep what the user ticked
+            _trialListBox = box;
             _trialList.Children.Clear();
             _trialNote.Text = _state?.TrialNote ?? "";
             if (_state == null) return;
@@ -365,7 +365,12 @@ namespace LineProductionWPF
                 _trialList.Children.Add(cb);
             }
             if (n == 0)
-                _trialList.Children.Add(new TextBlock { Text = "Box ini tidak punya pcs hasil scan.", Foreground = Brushes.DimGray });
+                _trialList.Children.Add(new TextBlock
+                {
+                    Text = _state.IsSubAssy ? "Box Sub Assy tidak mencatat pcs, jadi tidak bisa Trial." : "Box ini tidak punya pcs hasil scan.",
+                    Foreground = Brushes.DimGray,
+                    TextWrapping = TextWrapping.Wrap
+                });
         }
 
         private void SetAllTrial(bool value)

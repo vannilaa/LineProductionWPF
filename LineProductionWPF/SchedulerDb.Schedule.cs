@@ -61,7 +61,9 @@ namespace LineProductionWPF
                 "       ISNULL(sc.cnt, 0) + ISNULL(bx.qty, 0), COALESCE(p.qty_per_box, sa.qty_per_box, 0), COALESCE(p.part, sa.part), " +
                 "       CASE WHEN it.jumlah > 0 THEN ((it.jumlah - 1) / CASE WHEN COALESCE(p.qty_per_box, sa.qty_per_box) > 0 THEN COALESCE(p.qty_per_box, sa.qty_per_box) ELSE 1 END) + 1 ELSE 0 END, " +
                 "       (SELECT COUNT(*) FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
-                "          AND b.barcode = it.barcode AND b.closed_at IS NOT NULL), " +
+                "          AND b.barcode = it.barcode AND b.closed_at IS NOT NULL) " +
+                "       + (SELECT COUNT(*) FROM dbo.box_sub_assy b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
+                "          AND b.barcode = it.barcode), " +
                 "       (SELECT COUNT(*) FROM sticker_scan c JOIN dbo.box b ON b.id = c.box_id WHERE b.tanggal = it.tanggal " +
                 "          AND b.map_code = it.map_code AND b.barcode = it.barcode AND b.closed_at IS NULL), " +
                 "       p.customer, " +
@@ -165,7 +167,7 @@ namespace LineProductionWPF
                 "       MAX(sa.item_code), MAX(sa.model), MAX(sa.position), MAX(sa.part) " +
                 "FROM (SELECT b.barcode, b.qty_per_box, b.closed_at, " +
                 "             SUM(b.qty_per_box) OVER (PARTITION BY b.barcode ORDER BY b.box_no ROWS UNBOUNDED PRECEDING) - b.qty_per_box AS start_no " +
-                "      FROM dbo.box b WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.closed_at IS NOT NULL AND " + BoxOnly + ") b " +
+                "      FROM dbo.box_sub_assy b WHERE b.tanggal = @tanggal AND b.map_code = @lp) b " +
                 "LEFT JOIN product p ON p.barcode = b.barcode " +
                 SubAssyApply("b.barcode") +
                 "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = b.barcode AND b.start_no >= x.first_off " +
