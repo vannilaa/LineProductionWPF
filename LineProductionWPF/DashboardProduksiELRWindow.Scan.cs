@@ -95,7 +95,10 @@ namespace LineProductionWPF
         {
             // Manual entry "[model];[partnumber];[barcode]" (no stickers printed): the same text is entered for every SAP pack.
             bool manual = SchedulerDb.TryParseManualEntry(p.Code, out string mModel, out string mPart, out string mBarcode);
-            if (!manual && IsActive(p) && _allScanned.Contains(p.Code))
+            // A Sub Assy job is scanned with its item code, once per pack. A pack code (manual or Sub Assy) may repeat.
+            bool subAssy = p.Job.IsSubAssy;
+            bool pack = manual || subAssy;
+            if (!pack && IsActive(p) && _allScanned.Contains(p.Code))
             {
                 const string warning = "Item ini sudah discan pada sesi ini.";
                 txtStatus.Text = "PERINGATAN: " + warning;
@@ -111,7 +114,10 @@ namespace LineProductionWPF
                 // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
                 // (and the planned total that closes the last spare-part box) belongs to the whole barcode.
                 string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.MapCode);
-                ScanResult result = await Task.Run(() => manual
+                ScanResult result = await Task.Run(() => subAssy
+                    ? SchedulerDb.RecordSubAssyScan(p.Date, p.Line.MapCode, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
+                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
+                    : manual
                     ? SchedulerDb.RecordManualScan(p.Date, p.Line.MapCode, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
                     : SchedulerDb.RecordStickerScan(p.Date, p.Line.MapCode, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
@@ -127,7 +133,7 @@ namespace LineProductionWPF
                 }
 
                 _scanVersion++;
-                ActivityLog.Add("Scan", (manual ? "Manual " + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(Checker belum diisi)"));
+                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(Checker belum diisi)"));
                 _lastRead = DateTime.MinValue;   // refresh the actual production count right away
 
                 // A box was just closed in the database: print its label now, even if the operator switched job
@@ -187,7 +193,7 @@ namespace LineProductionWPF
                 // The job may have changed during the database call: the scan is saved, but this panel is another job's.
                 if (!IsActive(p)) return;
 
-                if (!manual) _allScanned.Add(p.Code);
+                if (!pack) _allScanned.Add(p.Code);
                 _scanHistory.Add(p.Code);
                 _scanHistoryPosition = _scanHistory.Count;
                 _scanHistoryDraft = "";
@@ -198,7 +204,7 @@ namespace LineProductionWPF
                     _clearListTimer.Stop();
                     _scans.Clear();
                 }
-                string listText = manual ? p.Code + "  (x" + result.ItemsSaved + ")" : p.Code;
+                string listText = pack ? p.Code + "  (x" + result.ItemsSaved + ")" : p.Code;
                 _scans.Add(listText);
                 lstScans.ScrollIntoView(listText);
 

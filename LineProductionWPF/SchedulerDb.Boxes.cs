@@ -28,12 +28,13 @@ namespace LineProductionWPF
             using var cmd = con.CreateCommand();
             cmd.CommandText =
                 "SELECT TOP (1) " +
-                "  ISNULL(p.customer, N''), ISNULL(p.model, N''), ISNULL(p.job_no, N''), " +
-                "  COALESCE(p.part_number_code, p.part_number, b.barcode), ISNULL(p.product_name, N''), " +
-                "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
+                "  ISNULL(p.customer, N''), COALESCE(p.model, sa.model, N''), ISNULL(p.job_no, N''), " +
+                "  COALESCE(p.part_number_code, p.part_number, b.barcode), COALESCE(p.product_name, sa.item_name, N''), " +
+                "  COALESCE(NULLIF((SELECT COUNT(*) FROM dbo.sticker_scan ss WHERE ss.box_id = b.id), 0), b.qty_per_box, p.qty_per_box, sa.qty_per_box, 0), b.serial, ISNULL(lp.name, N''), b.tanggal, " +
                 "  ISNULL(p.qr_model_part_number, 0), b.spare_part, b.trial " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
+                SubAssyApply("b.barcode") +
                 "LEFT JOIN dbo.line_production lp ON lp.map_code = b.map_code " +
                 "WHERE b.serial = @serial AND b.map_code = @lp";
             cmd.Parameters.AddWithValue("@serial", boxSerial);
@@ -65,9 +66,9 @@ namespace LineProductionWPF
             cmd.CommandText =
                 "SELECT b.serial, " +
                 "       COALESCE(p.part_number_code, p.part_number, b.barcode), " +
-                "       ISNULL(p.model, N''), " +
-                "       ISNULL(p.position, N''), " +
-                "       ISNULL(p.part, N''), " +
+                "       COALESCE(p.model, sa.model, N''), " +
+                "       COALESCE(p.position, sa.position, N''), " +
+                "       COALESCE(p.part, sa.part, N''), " +
                 "       b.closed_at, " +
                 "       b.print_count, " +
                 "       ISNULL(bp.reprint_count, 0), " +
@@ -78,6 +79,7 @@ namespace LineProductionWPF
                 "       b.spare_part, b.trial " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
+                SubAssyApply("b.barcode") +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
                 "             FROM dbo.box_print_job WHERE box_id = b.id ORDER BY id DESC) bp " +
                 "WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.closed_at IS NOT NULL " +

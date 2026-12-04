@@ -57,9 +57,9 @@ namespace LineProductionWPF
                 "  JOIN schedule_item i ON i.schedule_id = s.id " +
                 "  WHERE s.tanggal = @tanggal AND s.map_code = @lp) " +
                 "SELECT it.urutan, it.barcode, it.jumlah, " +
-                "       COALESCE(p.part_number_code, p.part_number), p.job_no, p.position, p.target_per_jam, " +
-                "       ISNULL(sc.cnt, 0), ISNULL(p.qty_per_box, 0), p.part, " +
-                "       CASE WHEN it.jumlah > 0 THEN ((it.jumlah - 1) / CASE WHEN p.qty_per_box > 0 THEN p.qty_per_box ELSE 1 END) + 1 ELSE 0 END, " +
+                "       COALESCE(p.part_number_code, p.part_number, sa.item_code), p.job_no, COALESCE(p.position, sa.position), COALESCE(p.target_per_jam, sa.target_per_jam), " +
+                "       ISNULL(sc.cnt, 0), COALESCE(p.qty_per_box, sa.qty_per_box, 0), COALESCE(p.part, sa.part), " +
+                "       CASE WHEN it.jumlah > 0 THEN ((it.jumlah - 1) / CASE WHEN COALESCE(p.qty_per_box, sa.qty_per_box) > 0 THEN COALESCE(p.qty_per_box, sa.qty_per_box) ELSE 1 END) + 1 ELSE 0 END, " +
                 "       (SELECT COUNT(*) FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NOT NULL), " +
                 "       (SELECT COUNT(*) FROM sticker_scan c JOIN dbo.box b ON b.id = c.box_id WHERE b.tanggal = it.tanggal " +
@@ -68,9 +68,11 @@ namespace LineProductionWPF
                 "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, sc.last_at, " +
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
-                "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part " +
+                "       it.version, COALESCE(p.model, sa.model), it.added_at, it.start_time, COALESCE(p.product_name, sa.item_name), ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part, " +
+                "       CAST(CASE WHEN sa.item_code IS NULL THEN 0 ELSE 1 END AS BIT) " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
+                SubAssyApply("it.barcode") +
                 "OUTER APPLY (SELECT COUNT(c.id) AS cnt, MAX(c.scanned_at) AS last_at " +
                 "             FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
                 "             WHERE ps.tanggal = it.tanggal AND ps.map_code = it.map_code AND ps.barcode = it.barcode " +
@@ -118,7 +120,8 @@ namespace LineProductionWPF
                     ProductName = r.IsDBNull(25) ? "" : r.GetString(25).Trim(),
                     QrModelPartNumber = Convert.ToBoolean(r.GetValue(26)),
                     CetakBox = Convert.ToBoolean(r.GetValue(27)),
-                    IsSparePart = Convert.ToBoolean(r.GetValue(28))
+                    IsSparePart = Convert.ToBoolean(r.GetValue(28)),
+                    IsSubAssy = r.GetBoolean(29)
                 });
             }
             return list;
@@ -147,9 +150,10 @@ namespace LineProductionWPF
                 "  FROM schedule s JOIN schedule_item i ON i.schedule_id = s.id " +
                 "  WHERE s.tanggal = @tanggal AND s.map_code = @lp) " +
                 "SELECT ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at), COUNT(*), " +
-                "       MAX(COALESCE(p.part_number_code, p.part_number)), MAX(p.model), MAX(p.position), MAX(p.part) " +
+                "       MAX(COALESCE(p.part_number_code, p.part_number, sa.item_code)), MAX(COALESCE(p.model, sa.model)), MAX(COALESCE(p.position, sa.position)), MAX(COALESCE(p.part, sa.part)) " +
                 "FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
                 "LEFT JOIN product p ON p.barcode = ps.barcode " +
+                SubAssyApply("ps.barcode") +
                 "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = ps.barcode AND ps.sticker_no > x.first_off " +
                 "             AND (ps.sticker_no <= x.first_off + x.jumlah OR x.occurrence = x.same_rows) ORDER BY x.urutan) it " +
                 "WHERE ps.tanggal = @tanggal AND ps.map_code = @lp " +
@@ -221,9 +225,10 @@ namespace LineProductionWPF
                 using var itemsCmd = con.CreateCommand();
                 itemsCmd.CommandText =
                     "SELECT i.side, i.urutan, i.barcode, i.jumlah, i.cetak_box, i.printer, i.start_time, " +
-                    "       COALESCE(COALESCE(p.part_number_code, p.part_number) + COALESCE(' - ' + p.part, ''), i.barcode) " +
+                    "       COALESCE(COALESCE(p.part_number_code, p.part_number) + COALESCE(' - ' + p.part, ''), sa.item_code + COALESCE(' - ' + sa.item_name, ''), i.barcode) " +
                     "FROM schedule_edit_item i " +
                     "LEFT JOIN product p ON p.barcode = i.barcode " +
+                    SubAssyApply("i.barcode") +
                     "WHERE i.schedule_edit_id = @edit " +
                     "ORDER BY CASE i.side WHEN 'B' THEN 0 ELSE 1 END, i.urutan";
                 itemsCmd.Parameters.Add("@edit", System.Data.SqlDbType.Int).Value = editId.Value;

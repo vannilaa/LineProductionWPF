@@ -63,7 +63,10 @@ namespace LineProductionWPF
             }
             _syncBoxProgress = false;
 
-            UpdateCustomer(_current?.Customer);
+            // Sub Assy has no customer: its item name takes that place.
+            bool subAssy = _current?.IsSubAssy ?? _jobs.Any(j => j.IsSubAssy);
+            ApplySubAssyView(subAssy);
+            UpdateCustomer(subAssy ? _current?.ProductName : _current?.Customer);
             PartNomor.Text = _current?.PartNumber
                              ?? (_line != null && _jobsRead && _jobs.Count == 0 ? "TIDAK ADA JADWAL HARI INI" : "-");
             // no job: the long "TIDAK ADA JADWAL HARI INI" title needs the room of the posisi / customer columns,
