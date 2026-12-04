@@ -339,9 +339,9 @@
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                         <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
                             Click="btnCetakUlang_Click"/>
-                        <!-- Sub Assy has no footer: its buttons and texts sit in the header / scan panel -->
-                        <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
-                            Visibility="Collapsed" Click="btnSettings_Click"/>
+                        <!-- Sub Assy only -->
+                        <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
+                            Visibility="Collapsed" Click="btnContainer_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
@@ -362,8 +362,13 @@
                                Foreground="{Binding Foreground, ElementName=txtChecker}"/>
                     </StackPanel>
 
-                    <Button x:Name="btnKeluarSub" Grid.Column="7" Content="KELUAR" Style="{StaticResource StopButton}"
-                        Width="90" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed" Click="btnKeluar_Click"/>
+                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (checker under the clock, status in the scan panel) -->
+                    <StackPanel Grid.Column="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                        <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
+                            Visibility="Collapsed" Click="btnSettings_Click"/>
+                        <Button x:Name="btnKeluarSub" Content="KELUAR" Style="{StaticResource StopButton}"
+                            Visibility="Collapsed" Click="btnKeluar_Click"/>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -777,8 +782,8 @@
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
                             <Border Width="16" Height="16" Background="#E9D5FF" BorderBrush="#9333EA" BorderThickness="1" VerticalAlignment="Center"/>
                             <TextBlock Text="  Spare part" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
-                            <Border Width="16" Height="16" Background="#FEF08A" BorderBrush="#CA8A04" BorderThickness="1" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                            <TextBlock Text="  Trial" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
+                            <Border x:Name="bdTrialLegend" Width="16" Height="16" Background="#FEF08A" BorderBrush="#CA8A04" BorderThickness="1" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                            <TextBlock x:Name="txtTrialLegend" Text="  Trial" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
                         </StackPanel>
                         <DataGrid x:Name="dgvTerimaBox"
                                   AutoGenerateColumns="False"

@@ -42,6 +42,8 @@ namespace LineProductionWPF
         };
 
         private readonly string _lineId;
+        private readonly bool _subAssyLine;      // opened from the Sub Assy view
+        private ComboBoxItem? _trialItem;        // hidden for Sub Assy boxes: they record no pcs, so no Trial
 
         // Boxes of today, newest first. Up in the serial field = one box older, Down = one box newer, past the newest = empty.
         private readonly IReadOnlyList<string> _recentBoxes;
@@ -116,9 +118,10 @@ namespace LineProductionWPF
         /// <summary>Set when the label printed but saving it to box_print_job failed (the dialog still returns true).</summary>
         public string? LogError { get; private set; }
 
-        public CetakUlangBoxWindow(string lineId, IReadOnlyList<string>? recentBoxes = null)
+        public CetakUlangBoxWindow(string lineId, IReadOnlyList<string>? recentBoxes = null, bool subAssyLine = false)
         {
             _lineId = lineId;
+            _subAssyLine = subAssyLine;
             _recentBoxes = recentBoxes ?? Array.Empty<string>();
             _historyPosition = -1;
 
@@ -175,7 +178,13 @@ namespace LineProductionWPF
             {
                 var item = new ComboBoxItem { Content = r, Padding = new Thickness(6, 3, 6, 3) };
                 if (r == SparePartReason) { item.Background = SparePartBack; item.FontWeight = FontWeights.SemiBold; }
-                else if (r == TrialReason) { item.Background = TrialBack; item.FontWeight = FontWeights.SemiBold; }
+                else if (r == TrialReason)
+                {
+                    item.Background = TrialBack;
+                    item.FontWeight = FontWeights.SemiBold;
+                    if (_subAssyLine) item.Visibility = Visibility.Collapsed;
+                    _trialItem = item;
+                }
                 _reason.Items.Add(item);
             }
             root.Children.Add(_reason);
@@ -336,8 +345,16 @@ namespace LineProductionWPF
             _stateSerial = qr;
             _stateError = error;
             _firstPrint = state != null && state.PrintCount == 0;
+            ShowTrialReason(!(state?.IsSubAssy ?? _subAssyLine));
             BuildTrialList();
             UpdatePrintEnabled();
+        }
+
+        private void ShowTrialReason(bool show)
+        {
+            if (_trialItem == null) return;
+            _trialItem.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show && ReferenceEquals(_reason.SelectedItem, _trialItem)) _reason.SelectedItem = null;
         }
 
         private void BuildTrialList()
@@ -367,9 +384,8 @@ namespace LineProductionWPF
             if (n == 0)
                 _trialList.Children.Add(new TextBlock
                 {
-                    Text = _state.IsSubAssy ? "Box Sub Assy tidak mencatat pcs, jadi tidak bisa Trial." : "Box ini tidak punya pcs hasil scan.",
-                    Foreground = Brushes.DimGray,
-                    TextWrapping = TextWrapping.Wrap
+                    Text = "Box ini tidak punya pcs hasil scan.",
+                    Foreground = Brushes.DimGray
                 });
         }
 
