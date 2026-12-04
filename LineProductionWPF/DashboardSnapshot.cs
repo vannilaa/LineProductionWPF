@@ -16,17 +16,17 @@ namespace LineProductionWPF
         public string? RevisionReadError { get; private init; }
 
         /// <summary>Reads one refresh. Throws only when the job list itself cannot be read.</summary>
-        public static async Task<DashboardSnapshot> LoadAsync(DateTime date, int lineProductionId)
+        public static async Task<DashboardSnapshot> LoadAsync(DateTime date, string lineCode)
         {
             // the work calendar can be changed in DailyScheduler at any time: read it with every refresh
             await Task.Run(SchedulerDb.LoadWorkCalendar);
-            var jobs = await Task.Run(() => SchedulerDb.LoadJobs(date, lineProductionId));
+            var jobs = await Task.Run(() => SchedulerDb.LoadJobs(date, lineCode));
 
             // Read separately: a failure here must not stop the job list from refreshing.
             List<ScannedBoxRow>? completedBoxes = null;
             try
             {
-                completedBoxes = await Task.Run(() => SchedulerDb.LoadCompletedBoxes(date, lineProductionId));
+                completedBoxes = await Task.Run(() => SchedulerDb.LoadCompletedBoxes(date, lineCode));
             }
             catch (Exception ex)
             {
@@ -39,7 +39,7 @@ namespace LineProductionWPF
             {
                 hourlyScans = await Task.Run(() =>
                 {
-                    var scans = SchedulerDb.LoadHourlyScans(date, lineProductionId, out var products);
+                    var scans = SchedulerDb.LoadHourlyScans(date, lineCode, out var products);
                     scanProducts = products;
                     return scans;
                 });
@@ -52,7 +52,7 @@ namespace LineProductionWPF
             List<LineNote>? notes = null;
             try
             {
-                notes = await Task.Run(() => SchedulerDb.LoadNotes(date, lineProductionId));
+                notes = await Task.Run(() => SchedulerDb.LoadNotes(date, lineCode));
             }
             catch (Exception ex)
             {
@@ -63,7 +63,7 @@ namespace LineProductionWPF
             string? revisionReadError = null;
             try
             {
-                revision = await Task.Run(() => SchedulerDb.LoadLatestRevision(date, lineProductionId));
+                revision = await Task.Run(() => SchedulerDb.LoadLatestRevision(date, lineCode));
             }
             catch (Exception ex)
             {

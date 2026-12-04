@@ -27,7 +27,7 @@ namespace LineProductionWPF
         /// <see cref="ScanResult.ClosedBoxSerials"/> lists every box that closed during this entry (one entry can fill a
         /// box and start the next one).
         /// </summary>
-        public static ScanResult RecordManualScan(DateTime tanggal, int lineProductionId, string jobBarcode,
+        public static ScanResult RecordManualScan(DateTime tanggal, string lineCode, string jobBarcode,
             string model, string partNumber, string enteredBarcode,
             int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null, bool isSparePart = false)
         {
@@ -43,7 +43,7 @@ namespace LineProductionWPF
             try
             {
                 // 1. One scan at a time per job (date + line + product).
-                if (!TryLockJob(con, tx, tanggal, lineProductionId, jobBarcode))
+                if (!TryLockJob(con, tx, tanggal, lineCode, jobBarcode))
                     return Reject(ScanOutcome.Busy, "Sistem sedang sibuk. Scan ulang item ini.");
 
                 // 2. Product check (model + part number) and persap.
@@ -71,18 +71,18 @@ namespace LineProductionWPF
                 // 3. Only for jobs without printed stickers (written-off stickers don't count: printed by mistake, then voided).
                 using (var cmd = Command(con, tx,
                     "SELECT TOP (1) 1 FROM print_sticker s LEFT JOIN print_job j ON j.id = s.first_job_id " +
-                    "WHERE s.tanggal = @tanggal AND s.line_production_id = @lp AND s.barcode = @barcode " +
+                    "WHERE s.tanggal = @tanggal AND s.map_code = @lp AND s.barcode = @barcode " +
                     "  AND ISNULL(j.printer, N'') <> N'MANUAL' " +
                     "  AND NOT EXISTS (SELECT 1 FROM sticker_writeoff w WHERE w.print_sticker_id = s.id)"))
                 {
-                    AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
+                    AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
                     object? v = cmd.ExecuteScalar();
                     if (v != null && v != DBNull.Value)
                         return Reject(ScanOutcome.InvalidInput, "Stiker job ini sudah dicetak oleh admin. Scan stikernya, bukan input manual.");
                 }
 
                 // 4. Room left in the row and in the whole barcode.
-                var (totalBefore, rowBefore) = CountScansBefore(con, tx, tanggal, lineProductionId, jobBarcode, rowFirstNo, rowLastNo);
+                var (totalBefore, rowBefore) = CountScansBefore(con, tx, tanggal, lineCode, jobBarcode, rowFirstNo, rowLastNo);
                 int room = Math.Min(plannedQuantity - totalBefore, rowQuantity - rowBefore);
                 if (room <= 0)
                     return Reject(ScanOutcome.JobFull, "Jumlah scan untuk job ini sudah mencapai jumlah rencana.");
@@ -92,10 +92,10 @@ namespace LineProductionWPF
                 // 5. Free sticker numbers inside this row's range.
                 var used = new HashSet<int>();
                 using (var cmd = Command(con, tx,
-                    "SELECT sticker_no FROM print_sticker WHERE tanggal = @tanggal AND line_production_id = @lp AND barcode = @barcode " +
+                    "SELECT sticker_no FROM print_sticker WHERE tanggal = @tanggal AND map_code = @lp AND barcode = @barcode " +
                     "AND sticker_no >= @firstNo AND sticker_no <= @lastNo"))
                 {
-                    AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
+                    AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
                     cmd.Parameters.AddWithValue("@firstNo", rowFirstNo);
                     cmd.Parameters.AddWithValue("@lastNo", rowLastNo);
                     using var reader = cmd.ExecuteReader();
@@ -110,14 +110,14 @@ namespace LineProductionWPF
                 // 6. One print_job (printer 'MANUAL') for this entry, so the generated stickers can be told apart.
                 int jobId;
                 using (var cmd = Command(con, tx,
-                    "INSERT INTO print_job (tanggal, line_production_id, line_name, map_code, barcode, part_number, model, printer, " +
+                    "INSERT INTO print_job (tanggal, map_code, line_name, barcode, part_number, model, printer, " +
                     "                       sticker_size, sticker_count, is_reprint, reprint_count, reprint_reason, reprint_note, windows_user, machine_name) " +
                     "OUTPUT INSERTED.id " +
-                    "SELECT @tanggal, @lp, ISNULL(lp.name, N''), ISNULL(lp.map_code, N''), @barcode, @pn, @model, N'MANUAL', " +
+                    "SELECT @tanggal, @lp, ISNULL(lp.name, N''), @barcode, @pn, @model, N'MANUAL', " +
                     "       N'MANUAL', @count, 0, 0, NULL, N'Input manual LineProductionWPF', @user, @machine " +
-                    "FROM (SELECT 1 AS x) d LEFT JOIN dbo.line_production lp ON lp.id = @lp"))
+                    "FROM (SELECT 1 AS x) d LEFT JOIN dbo.line_production lp ON lp.map_code = @lp"))
                 {
-                    AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
+                    AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
                     cmd.Parameters.AddWithValue("@pn", productPartNumber);
                     cmd.Parameters.AddWithValue("@model", (model ?? "").Trim());
                     cmd.Parameters.AddWithValue("@count", count);
@@ -127,12 +127,7 @@ namespace LineProductionWPF
                 }
 
                 // Same serial as a DailyScheduler sticker (yyMMdd.mapcode.barcode.0001), with "MAN." in front.
-                string mapCode;
-                using (var cmd = Command(con, tx, "SELECT ISNULL(LTRIM(RTRIM(map_code)), N'') FROM dbo.line_production WHERE id = @lp"))
-                {
-                    cmd.Parameters.AddWithValue("@lp", lineProductionId);
-                    mapCode = Convert.ToString(cmd.ExecuteScalar()) ?? "";
-                }
+                string mapCode = lineCode.Trim();
 
                 var closedSerials = new List<string>();
                 int scansInBox = 0, boxId = 0;
@@ -145,13 +140,13 @@ namespace LineProductionWPF
                     // 7a. Generated sticker.
                     long stickerId;
                     using (var cmd = Command(con, tx,
-                        "INSERT INTO print_sticker (tanggal, line_production_id, barcode, sticker_no, serial, print_count, " +
+                        "INSERT INTO print_sticker (tanggal, map_code, barcode, sticker_no, serial, print_count, " +
                         "                           first_printed_at, last_printed_at, first_job_id, last_job_id) " +
                         "OUTPUT INSERTED.id " +
                         "VALUES (@tanggal, @lp, @barcode, @no, @serial, 1, SYSDATETIME(), SYSDATETIME(), @job, @job); " +
                         "INSERT INTO print_job_sticker (print_job_id, print_sticker_id) VALUES (@job, SCOPE_IDENTITY());"))
                     {
-                        AddJobParameters(cmd, tanggal, lineProductionId, jobBarcode);
+                        AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
                         cmd.Parameters.AddWithValue("@no", no);
                         cmd.Parameters.AddWithValue("@serial",
                             "MAN." + tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + mapCode + "." + jobBarcode + "." +
@@ -161,7 +156,7 @@ namespace LineProductionWPF
                     }
 
                     // 7b. Open box, or a new one.
-                    boxId = GetOrOpenBox(con, tx, tanggal, lineProductionId, jobBarcode, qtyPerBox);
+                    boxId = GetOrOpenBox(con, tx, tanggal, lineCode, jobBarcode, qtyPerBox);
 
                     // 7c. The scan.
                     scansInBox = SaveScanInBox(con, tx, stickerId, boxId, checkerName);
@@ -178,7 +173,7 @@ namespace LineProductionWPF
                     }
                 }
 
-                int completedBoxes = CountCompletedBoxes(con, tx, tanggal, lineProductionId, jobBarcode);
+                int completedBoxes = CountCompletedBoxes(con, tx, tanggal, lineCode, jobBarcode);
 
                 tx.Commit();
 
@@ -232,7 +227,7 @@ namespace LineProductionWPF
         /// a spare-part box at the end of a row is NOT closed; the next row's scans keep filling it. Only the last
         /// piece of the whole barcode closes a spare-part box. (Same assumption as DailyScheduler, MainWindow.StickerNumberOffset.)
         /// </summary>
-        public static ScanResult RecordStickerScan(DateTime tanggal, int lineProductionId, string barcode, string serial,
+        public static ScanResult RecordStickerScan(DateTime tanggal, string lineCode, string barcode, string serial,
             int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName = null, bool isSparePart = false)
         {
             serial = (serial ?? "").Trim();
@@ -249,7 +244,7 @@ namespace LineProductionWPF
             try
             {
                 // 1. One scan at a time per job (date + line + product).
-                if (!TryLockJob(con, tx, tanggal, lineProductionId, barcode))
+                if (!TryLockJob(con, tx, tanggal, lineCode, barcode))
                     return Reject(ScanOutcome.Busy, "Sistem sedang sibuk. Scan ulang item ini.");
 
                 // 2. The serial must belong to a sticker printed for this exact job.
@@ -257,9 +252,9 @@ namespace LineProductionWPF
                 int stickerNo = 0;
                 using (var cmd = Command(con, tx,
                     "SELECT id, sticker_no FROM print_sticker " +
-                    "WHERE tanggal = @tanggal AND line_production_id = @lp AND barcode = @barcode AND serial = @serial"))
+                    "WHERE tanggal = @tanggal AND map_code = @lp AND barcode = @barcode AND serial = @serial"))
                 {
-                    AddJobParameters(cmd, tanggal, lineProductionId, barcode);
+                    AddJobParameters(cmd, tanggal, lineCode, barcode);
                     cmd.Parameters.AddWithValue("@serial", serial);
                     object? value = null;
                     using (var reader = cmd.ExecuteReader())
@@ -276,9 +271,9 @@ namespace LineProductionWPF
                         cmd.Parameters.Clear();
                         cmd.CommandText =
                             "SELECT TOP (1) 1 FROM print_sticker " +
-                            "WHERE tanggal = @tanggal AND line_production_id = @lp AND serial = @serial";
+                            "WHERE tanggal = @tanggal AND map_code = @lp AND serial = @serial";
                         cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-                        cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                        cmd.Parameters.AddWithValue("@lp", lineCode);
                         cmd.Parameters.AddWithValue("@serial", serial);
                         object? other = cmd.ExecuteScalar();
                         return other != null && other != DBNull.Value
@@ -306,12 +301,12 @@ namespace LineProductionWPF
                         "PERINGATAN: Stiker no. " + stickerNo + " bukan milik baris job yang sedang aktif (nomor " + rowFirstNo +
                         " - " + (rowLastNo == int.MaxValue ? "akhir" : rowLastNo.ToString()) + ").");
 
-                var (totalBefore, rowBefore) = CountScansBefore(con, tx, tanggal, lineProductionId, barcode, rowFirstNo, rowLastNo);
+                var (totalBefore, rowBefore) = CountScansBefore(con, tx, tanggal, lineCode, barcode, rowFirstNo, rowLastNo);
                 if (totalBefore >= plannedQuantity || rowBefore >= rowQuantity)
                     return Reject(ScanOutcome.JobFull, "Jumlah scan untuk job ini sudah mencapai jumlah rencana.");
 
                 // 5. The open box of this job, or a new one.
-                int boxId = GetOrOpenBox(con, tx, tanggal, lineProductionId, barcode, qtyPerBox);
+                int boxId = GetOrOpenBox(con, tx, tanggal, lineCode, barcode, qtyPerBox);
 
                 // 6. Save the scan; 7. close the box when it is full, or when this was the last piece of the job (spare-part box).
                 int scansInBox = SaveScanInBox(con, tx, printStickerId, boxId, checkerName);
@@ -323,7 +318,7 @@ namespace LineProductionWPF
                 if (closeBox)
                     CloseBox(con, tx, boxId, sparePart, scansInBox, checkerName);
 
-                int completedBoxes = CountCompletedBoxes(con, tx, tanggal, lineProductionId, barcode);
+                int completedBoxes = CountCompletedBoxes(con, tx, tanggal, lineCode, barcode);
 
                 string boxSerial = GetBoxSerial(con, tx, boxId);
 
@@ -364,25 +359,25 @@ namespace LineProductionWPF
         }
 
         /// <summary>One scan at a time per job (date + line + barcode): app lock held until the transaction ends. False = busy.</summary>
-        private static bool TryLockJob(SqlConnection con, SqlTransaction tx, DateTime tanggal, int lineProductionId, string barcode)
+        private static bool TryLockJob(SqlConnection con, SqlTransaction tx, DateTime tanggal, string lineCode, string barcode)
         {
             using var cmd = Command(con, tx,
                 "DECLARE @r INT; " +
                 "EXEC @r = sp_getapplock @Resource = @res, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000; " +
                 "SELECT @r;");
-            cmd.Parameters.AddWithValue("@res", "scan:" + tanggal.ToString("yyyyMMdd") + ":" + lineProductionId + ":" + barcode);
+            cmd.Parameters.AddWithValue("@res", "scan:" + tanggal.ToString("yyyyMMdd") + ":" + lineCode + ":" + barcode);
             return Convert.ToInt32(cmd.ExecuteScalar()) >= 0;
         }
 
         /// <summary>Scans already saved for the whole barcode (Total) and inside this row's sticker range (Row).</summary>
         private static (int Total, int Row) CountScansBefore(SqlConnection con, SqlTransaction tx, DateTime tanggal,
-            int lineProductionId, string barcode, int rowFirstNo, int rowLastNo)
+            string lineCode, string barcode, int rowFirstNo, int rowLastNo)
         {
             using var cmd = Command(con, tx,
                 "SELECT COUNT(*), COUNT(CASE WHEN s.sticker_no >= @firstNo AND s.sticker_no <= @lastNo THEN 1 END) " +
                 "FROM sticker_scan c JOIN print_sticker s ON s.id = c.print_sticker_id " +
-                "WHERE s.tanggal = @tanggal AND s.line_production_id = @lp AND s.barcode = @barcode");
-            AddJobParameters(cmd, tanggal, lineProductionId, barcode);
+                "WHERE s.tanggal = @tanggal AND s.map_code = @lp AND s.barcode = @barcode");
+            AddJobParameters(cmd, tanggal, lineCode, barcode);
             cmd.Parameters.AddWithValue("@firstNo", rowFirstNo);
             cmd.Parameters.AddWithValue("@lastNo", rowLastNo);
             using var reader = cmd.ExecuteReader();
@@ -398,21 +393,21 @@ namespace LineProductionWPF
         /// the name stays empty (NULL) instead of getting a wrong name. box_no is unique per job and the whole
         /// insert runs inside the job's application lock, so the name is unique too (UX_box_serial).
         /// </summary>
-        private static int GetOrOpenBox(SqlConnection con, SqlTransaction tx, DateTime tanggal, int lineProductionId,
+        private static int GetOrOpenBox(SqlConnection con, SqlTransaction tx, DateTime tanggal, string lineCode,
             string barcode, int qtyPerBox)
         {
             using var cmd = Command(con, tx,
                 "SELECT TOP (1) id FROM dbo.box " +
-                "WHERE tanggal = @tanggal AND line_production_id = @lp AND barcode = @barcode AND closed_at IS NULL " +
+                "WHERE tanggal = @tanggal AND map_code = @lp AND barcode = @barcode AND closed_at IS NULL " +
                 "ORDER BY box_no DESC");
-            AddJobParameters(cmd, tanggal, lineProductionId, barcode);
+            AddJobParameters(cmd, tanggal, lineCode, barcode);
             object? value = cmd.ExecuteScalar();
             if (value != null && value != DBNull.Value)
                 return Convert.ToInt32(value);
 
             cmd.Parameters.Clear();
             cmd.CommandText =
-                "INSERT INTO dbo.box (tanggal, line_production_id, barcode, box_no, serial, qty_per_box, windows_user, machine_name) " +
+                "INSERT INTO dbo.box (tanggal, map_code, barcode, box_no, serial, qty_per_box, windows_user, machine_name) " +
                 "OUTPUT INSERTED.id " +
                 "SELECT @tanggal, @lp, @barcode, n.box_no, " +
                 "       CASE WHEN m.map_code IS NULL THEN NULL " +
@@ -422,10 +417,10 @@ namespace LineProductionWPF
                 "       END, " +
                 "       @qty, @user, @machine " +
                 "FROM (SELECT ISNULL(MAX(box_no), 0) + 1 AS box_no FROM dbo.box " +
-                "      WHERE tanggal = @tanggal AND line_production_id = @lp AND barcode = @barcode) n " +
+                "      WHERE tanggal = @tanggal AND map_code = @lp AND barcode = @barcode) n " +
                 "OUTER APPLY (SELECT NULLIF(LTRIM(RTRIM(map_code)), N'') AS map_code " +
-                "            FROM dbo.line_production WHERE id = @lp) m";
-            AddJobParameters(cmd, tanggal, lineProductionId, barcode);
+                "            FROM dbo.line_production WHERE map_code = @lp) m";
+            AddJobParameters(cmd, tanggal, lineCode, barcode);
             cmd.Parameters.AddWithValue("@qty", qtyPerBox);
             cmd.Parameters.AddWithValue("@user", Environment.UserName);
             cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
@@ -479,12 +474,12 @@ namespace LineProductionWPF
             cmd.ExecuteNonQuery();
         }
 
-        private static int CountCompletedBoxes(SqlConnection con, SqlTransaction tx, DateTime tanggal, int lineProductionId, string barcode)
+        private static int CountCompletedBoxes(SqlConnection con, SqlTransaction tx, DateTime tanggal, string lineCode, string barcode)
         {
             using var cmd = Command(con, tx,
-                "SELECT COUNT(*) FROM dbo.box WHERE tanggal = @tanggal AND line_production_id = @lp " +
+                "SELECT COUNT(*) FROM dbo.box WHERE tanggal = @tanggal AND map_code = @lp " +
                 "AND barcode = @barcode AND closed_at IS NOT NULL");
-            AddJobParameters(cmd, tanggal, lineProductionId, barcode);
+            AddJobParameters(cmd, tanggal, lineCode, barcode);
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
 

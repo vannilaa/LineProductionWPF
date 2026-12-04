@@ -6,7 +6,7 @@ namespace LineProductionWPF
     public static partial class SchedulerDb
     {
         /// <summary>All notes of one line for one day, oldest Jam kejadian first.</summary>
-        public static List<LineNote> LoadNotes(DateTime tanggal, int lineProductionId)
+        public static List<LineNote> LoadNotes(DateTime tanggal, string lineCode)
         {
             var list = new List<LineNote>();
             using var con = new SqlConnection(ConnectionString);
@@ -16,10 +16,10 @@ namespace LineProductionWPF
                 "SELECT id, kind, jam_kejadian, barcode, occurrence, part_number, model, posisi_part, job_no, " +
                 "       kategori, ng_qty, item_text, note_text, countermeasure, checker_name, context_barcode, context_occurrence " +
                 "FROM dbo.line_note " +
-                "WHERE tanggal = @tanggal AND line_production_id = @lp AND is_deleted = 0 " +
+                "WHERE tanggal = @tanggal AND map_code = @lp AND is_deleted = 0 " +
                 "ORDER BY jam_kejadian, id";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -48,7 +48,7 @@ namespace LineProductionWPF
         }
 
         /// <summary>Saves one note and its item numbers in one transaction. Returns the new id.</summary>
-        public static int InsertNote(DateTime tanggal, int lineProductionId, LineNote note, IList<int> items)
+        public static int InsertNote(DateTime tanggal, string lineCode, LineNote note, IList<int> items)
         {
             using var con = new SqlConnection(ConnectionString);
             con.Open();
@@ -56,7 +56,7 @@ namespace LineProductionWPF
 
             int id;
             using (SqlCommand cmd = Command(con, tx,
-                "INSERT INTO dbo.line_note (tanggal, line_production_id, kind, jam_kejadian, barcode, occurrence, " +
+                "INSERT INTO dbo.line_note (tanggal, map_code, kind, jam_kejadian, barcode, occurrence, " +
                 "  part_number, model, posisi_part, job_no, kategori, ng_qty, item_text, note_text, countermeasure, " +
                 "  context_barcode, context_occurrence, checker_name, windows_user, machine_name) " +
                 "OUTPUT INSERTED.id " +
@@ -64,7 +64,7 @@ namespace LineProductionWPF
                 "  @ctxBarcode, @ctxOcc, @checker, @wuser, @machine)"))
             {
                 cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                cmd.Parameters.AddWithValue("@lp", lineCode);
                 cmd.Parameters.AddWithValue("@kind", note.Kind);
                 cmd.Parameters.Add("@jam", System.Data.SqlDbType.DateTime2).Value = note.JamKejadian;
                 cmd.Parameters.AddWithValue("@barcode", (object?)note.Barcode ?? DBNull.Value);

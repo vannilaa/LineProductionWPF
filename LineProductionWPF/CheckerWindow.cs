@@ -12,14 +12,14 @@ namespace LineProductionWPF
     /// </summary>
     public sealed class CheckerWindow : Window
     {
-        private readonly int _lineId;
+        private readonly string _lineId;
         private readonly string _lineName;
         private readonly TextBox _txt = new TextBox { FontSize = 22, MaxLength = 100, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 6, 0, 4) };
         private readonly TextBlock _error = new TextBlock { Foreground = Brushes.Firebrick, Visibility = Visibility.Collapsed };
 
         public CheckerWindow(KanbanLine line)
         {
-            _lineId = line.Id;
+            _lineId = line.MapCode;
             _lineName = line.Name;
             Title = "Checker - " + line.Name;
             Width = 440;
@@ -49,7 +49,7 @@ namespace LineProductionWPF
             root.Children.Add(buttons);
             Content = root;
 
-            _txt.Text = AppSettings.Current.CheckerFor(line.Id);
+            _txt.Text = AppSettings.Current.CheckerFor(line.MapCode);
             Loaded += (s, e) => { _txt.Focus(); _txt.SelectAll(); Keyboard.Focus(_txt); };
         }
 

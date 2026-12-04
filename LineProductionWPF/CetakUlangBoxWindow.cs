@@ -41,7 +41,7 @@ namespace LineProductionWPF
             OtherReason
         };
 
-        private readonly int _lineId;
+        private readonly string _lineId;
 
         // Boxes of today, newest first. Up in the serial field = one box older, Down = one box newer, past the newest = empty.
         private readonly IReadOnlyList<string> _recentBoxes;
@@ -116,7 +116,7 @@ namespace LineProductionWPF
         /// <summary>Set when the label printed but saving it to box_print_job failed (the dialog still returns true).</summary>
         public string? LogError { get; private set; }
 
-        public CetakUlangBoxWindow(int lineId, IReadOnlyList<string>? recentBoxes = null)
+        public CetakUlangBoxWindow(string lineId, IReadOnlyList<string>? recentBoxes = null)
         {
             _lineId = lineId;
             _recentBoxes = recentBoxes ?? Array.Empty<string>();
@@ -462,7 +462,7 @@ namespace LineProductionWPF
             _btnPrint.IsEnabled = false;
             try
             {
-                string mapCode = await Task.Run(() => SchedulerDb.GetLineMapCode(_lineId));
+                string mapCode = _lineId.Trim();
                 if (string.IsNullOrEmpty(mapCode) || !string.Equals(auth, mapCode, StringComparison.OrdinalIgnoreCase))
                 {
                     ShowError("Kode Otorisasi salah.");

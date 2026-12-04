@@ -99,7 +99,7 @@ namespace LineProductionWPF
             {
                 const string warning = "Item ini sudah discan pada sesi ini.";
                 txtStatus.Text = "PERINGATAN: " + warning;
-                ActivityLog.Add("Peringatan", warning + " " + p.Code + By(p.Line.Id));
+                ActivityLog.Add("Peringatan", warning + " " + p.Code + By(p.Line.MapCode));
                 ShowScanPopup(warning, p.Code, ScanOutcome.AlreadyScanned);
                 System.Media.SystemSounds.Beep.Play();
                 return;
@@ -110,16 +110,16 @@ namespace LineProductionWPF
                 txtStatus.Text = "Menyimpan scan...";
                 // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
                 // (and the planned total that closes the last spare-part box) belongs to the whole barcode.
-                string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.Id);
+                string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.MapCode);
                 ScanResult result = await Task.Run(() => manual
-                    ? SchedulerDb.RecordManualScan(p.Date, p.Line.Id, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
+                    ? SchedulerDb.RecordManualScan(p.Date, p.Line.MapCode, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
-                    : SchedulerDb.RecordStickerScan(p.Date, p.Line.Id, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
+                    : SchedulerDb.RecordStickerScan(p.Date, p.Line.MapCode, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
                         p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart));
 
                 if (!result.Saved)
                 {
-                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message + By(p.Line.Id));
+                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message + By(p.Line.MapCode));
                     txtStatus.Text = result.Message;
                     ShowScanPopup(result.Message, p.Code, result.Outcome);
                     System.Media.SystemSounds.Beep.Play();
@@ -142,7 +142,7 @@ namespace LineProductionWPF
                 foreach (string closedSerial in closedBoxes)
                 {
                     if (string.IsNullOrEmpty(closedSerial) || !p.Job.CetakBox) continue;
-                    string checker = AppSettings.Current.CheckerFor(p.Line.Id);
+                    string checker = AppSettings.Current.CheckerFor(p.Line.MapCode);
                     var printResult = BoxLabelPrinter.Print(
                         customer: p.Job.Customer,
                         model: p.Job.Model,
@@ -163,13 +163,13 @@ namespace LineProductionWPF
                     labelMissing |= thisMissing;
                     _labelStatus[closedSerial] = autoPrintStatus;
                     closedLabelStatus[closedSerial] = autoPrintStatus;
-                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus + By(p.Line.Id));
+                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus + By(p.Line.MapCode));
                     if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
                     else
                     {
                         // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
                         string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
-                        int lineId = p.Line.Id;
+                        string lineId = p.Line.MapCode;
                         try
                         {
                             await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null));

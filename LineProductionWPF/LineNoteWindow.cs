@@ -126,7 +126,7 @@ namespace LineProductionWPF
         {
             try
             {
-                _notes = SchedulerDb.LoadNotes(_date, _line.Id);
+                _notes = SchedulerDb.LoadNotes(_date, _line.MapCode);
                 ApplyFilter();
             }
             catch (Exception ex)
@@ -150,7 +150,7 @@ namespace LineProductionWPF
 
         private void AddNote()
         {
-            string checker = AppSettings.Current.CheckerFor(_line.Id);
+            string checker = AppSettings.Current.CheckerFor(_line.MapCode);
             if (checker.Length == 0)
             {
                 MessageBox.Show(this, "Isi nama Checker dulu (tombol Pengaturan).", "Catatan/Kendala", MessageBoxButton.OK, MessageBoxImage.Information);

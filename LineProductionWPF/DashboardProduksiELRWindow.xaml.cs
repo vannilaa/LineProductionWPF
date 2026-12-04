@@ -146,7 +146,7 @@ namespace LineProductionWPF
         /// <summary>"Checker: name" next to the gear; red when no Checker was entered today for this line.</summary>
         private void UpdateCheckerText()
         {
-            string checker = _line != null ? AppSettings.Current.CheckerFor(_line.Id) : "";
+            string checker = _line != null ? AppSettings.Current.CheckerFor(_line.MapCode) : "";
             txtChecker.Text = "Checker: " + (checker.Length > 0 ? checker : "BELUM DIISI");
             txtChecker.Foreground = checker.Length > 0
                 ? new SolidColorBrush(Color.FromRgb(0x37, 0x41, 0x51))
@@ -155,7 +155,7 @@ namespace LineProductionWPF
 
         // ---------- data in ----------
         /// <summary>
-        /// App start: opens the line this PC used last (AppSettings.LastLineId), even when it has no job today
+        /// App start: opens the line this PC used last (AppSettings.LastLineCode), even when it has no job today
         /// (then it shows TIDAK ADA JADWAL and keeps checking, so the jobs appear as soon as DailyScheduler saves them).
         /// It never jumps to another line by itself, so scans can't go to the wrong line.
         /// First start (no saved line, or the line was deleted): the line picker opens.
@@ -164,11 +164,11 @@ namespace LineProductionWPF
         {
             try
             {
-                int savedId = AppSettings.Current.LastLineId;
-                if (savedId > 0)
+                string savedCode = AppSettings.Current.LastLineCode;
+                if (!string.IsNullOrEmpty(savedCode))
                 {
                     var all = await Task.Run(() => SchedulerDb.LoadLines());
-                    KanbanLine? saved = all.FirstOrDefault(l => l.Id == savedId);
+                    KanbanLine? saved = all.FirstOrDefault(l => l.MapCode == savedCode);
                     if (saved != null) { SelectLine(saved); return; }
                 }
 
@@ -196,16 +196,16 @@ namespace LineProductionWPF
             string? previousLine = _line?.Name;
             if (previousLine == null) ActivityLog.Add("Line", "Line dibuka: " + line.Name);
             else if (previousLine != line.Name) ActivityLog.Add("Line", "Line diganti: " + previousLine + " -> " + line.Name);
-            string checkerNow = AppSettings.Current.CheckerFor(line.Id);
+            string checkerNow = AppSettings.Current.CheckerFor(line.MapCode);
             ActivityLog.Add("Checker", "Checker: " + (checkerNow.Length > 0 ? checkerNow : "(belum diisi)") + " (" + line.Name + ")");
             _line = line;
             _current = null;   // the new line's running job is logged as "Job aktif", not as a change from the old line's job
             _date = DateTime.Today;
             _jobsRead = false;
             NomorLine.Text = line.Name;
-            if (AppSettings.Current.LastLineId != line.Id)
+            if (AppSettings.Current.LastLineCode != line.MapCode)
             {
-                AppSettings.Current.LastLineId = line.Id;   // the same line opens next time
+                AppSettings.Current.LastLineCode = line.MapCode;   // the same line opens next time
                 AppSettings.Save();
             }
             if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();   // web tab is open: show the new line
@@ -217,7 +217,7 @@ namespace LineProductionWPF
             _lastScheduleRevisionVersion = null;
             _scheduleNoticeUntil = DateTime.MinValue;
             _scheduleNoticeText = "";
-            _tracker.Open(_date, line.Id);
+            _tracker.Open(_date, line.MapCode);
             UpdatePauseButton();
             ResetScanPanel();
             _lastRead = DateTime.MinValue;   // read right away
@@ -245,7 +245,7 @@ namespace LineProductionWPF
                 int versionBefore = _scanVersion;
                 try
                 {
-                    var snap = await DashboardSnapshot.LoadAsync(date, line.Id);
+                    var snap = await DashboardSnapshot.LoadAsync(date, line.MapCode);
                     var jobs = snap.Jobs;
                     var revisionReadError = snap.RevisionReadError;
 
@@ -304,7 +304,7 @@ namespace LineProductionWPF
             _lastScheduleRevisionVersion = null;
             _scheduleNoticeUntil = DateTime.MinValue;
             _scheduleNoticeText = "";
-            _tracker.Open(_date, _line.Id);
+            _tracker.Open(_date, _line.MapCode);
             UpdatePauseButton();
             _lastRead = DateTime.MinValue;
         }
@@ -478,10 +478,10 @@ namespace LineProductionWPF
                     Header = line.Name,
                     FontSize = 24,
                     Padding = new Thickness(12, 8, 12, 8),
-                    IsChecked = _line != null && line.Id == _line.Id
+                    IsChecked = _line != null && line.MapCode == _line.MapCode
                 };
                 var chosen = line;
-                item.Click += (s, args) => { if (_line == null || chosen.Id != _line.Id) SelectLine(chosen); };
+                item.Click += (s, args) => { if (_line == null || chosen.MapCode != _line.MapCode) SelectLine(chosen); };
                 menu.Items.Add(item);
             }
 

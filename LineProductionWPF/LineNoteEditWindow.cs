@@ -21,7 +21,7 @@ namespace LineProductionWPF
         }
 
         private readonly DateTime _date;
-        private readonly int _lineId;
+        private readonly string _lineId;
         private readonly string _checker;
         private readonly IList<KanbanJob> _jobs;
         private readonly KanbanJob? _current;
@@ -45,7 +45,7 @@ namespace LineProductionWPF
         public LineNoteEditWindow(DateTime date, KanbanLine line, IList<KanbanJob> jobs, KanbanJob? current, string checker)
         {
             _date = date;
-            _lineId = line.Id;
+            _lineId = line.MapCode;
             _checker = checker;
             _jobs = jobs;
             _current = current;

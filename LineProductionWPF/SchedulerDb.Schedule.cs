@@ -10,10 +10,10 @@ namespace LineProductionWPF
             using var con = new SqlConnection(ConnectionString);
             con.Open();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "SELECT id, name, old_name FROM line_production ORDER BY name";
+            cmd.CommandText = "SELECT map_code, name, old_name FROM line_production ORDER BY name";
             using var r = cmd.ExecuteReader();
             while (r.Read())
-                list.Add(new KanbanLine { Id = r.GetInt32(0), Name = r.GetString(1), OldName = r.IsDBNull(2) ? "" : r.GetString(2).Trim() });
+                list.Add(new KanbanLine { MapCode = r.GetString(0), Name = r.GetString(1), OldName = r.IsDBNull(2) ? "" : r.GetString(2).Trim() });
             return list;
         }
 
@@ -25,18 +25,18 @@ namespace LineProductionWPF
             con.Open();
             using var cmd = con.CreateCommand();
             cmd.CommandText =
-                "SELECT DISTINCT lp.id, lp.name, lp.old_name FROM schedule s " +
-                "JOIN line_production lp ON lp.id = s.line_production_id " +
+                "SELECT DISTINCT lp.map_code, lp.name, lp.old_name FROM schedule s " +
+                "JOIN line_production lp ON lp.map_code = s.map_code " +
                 "WHERE s.tanggal = @tanggal ORDER BY lp.name";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             using var r = cmd.ExecuteReader();
             while (r.Read())
-                list.Add(new KanbanLine { Id = r.GetInt32(0), Name = r.GetString(1), OldName = r.IsDBNull(2) ? "" : r.GetString(2).Trim() });
+                list.Add(new KanbanLine { MapCode = r.GetString(0), Name = r.GetString(1), OldName = r.IsDBNull(2) ? "" : r.GetString(2).Trim() });
             return list;
         }
 
         /// <summary>The jobs of this date + line in schedule order, each with its scanned count. Empty = no schedule saved.</summary>
-        public static List<KanbanJob> LoadJobs(DateTime tanggal, int lineProductionId)
+        public static List<KanbanJob> LoadJobs(DateTime tanggal, string lineCode)
         {
             var list = new List<KanbanJob>();
             using var con = new SqlConnection(ConnectionString);
@@ -48,37 +48,37 @@ namespace LineProductionWPF
             // its stickers, as before. Boxes stay per barcode (ASSUMPTION, see RecordStickerScan).
             cmd.CommandText =
                 "WITH items AS ( " +
-                "  SELECT i.urutan, i.barcode, i.jumlah, s.tanggal, s.line_production_id, s.created_at, s.version, i.added_at, i.start_time, i.cetak_box, i.is_spare_part, " +
+                "  SELECT i.urutan, i.barcode, i.jumlah, s.tanggal, s.map_code, s.created_at, s.version, i.added_at, i.start_time, i.cetak_box, i.is_spare_part, " +
                 "         SUM(i.jumlah) OVER (PARTITION BY i.barcode ORDER BY i.urutan ROWS UNBOUNDED PRECEDING) - i.jumlah AS first_off, " +
                 "         CAST(ROW_NUMBER() OVER (PARTITION BY i.barcode ORDER BY i.urutan) AS INT) AS occurrence, " +
                 "         COUNT(*) OVER (PARTITION BY i.barcode) AS same_rows, " +
                 "         SUM(i.jumlah) OVER (PARTITION BY i.barcode) AS barcode_total " +
                 "  FROM schedule s " +
                 "  JOIN schedule_item i ON i.schedule_id = s.id " +
-                "  WHERE s.tanggal = @tanggal AND s.line_production_id = @lp) " +
+                "  WHERE s.tanggal = @tanggal AND s.map_code = @lp) " +
                 "SELECT it.urutan, it.barcode, it.jumlah, " +
                 "       COALESCE(p.part_number_code, p.part_number), p.job_no, p.position, p.target_per_jam, " +
                 "       ISNULL(sc.cnt, 0), ISNULL(p.qty_per_box, 0), p.part, " +
                 "       CASE WHEN it.jumlah > 0 THEN ((it.jumlah - 1) / CASE WHEN p.qty_per_box > 0 THEN p.qty_per_box ELSE 1 END) + 1 ELSE 0 END, " +
-                "       (SELECT COUNT(*) FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.line_production_id = it.line_production_id " +
+                "       (SELECT COUNT(*) FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NOT NULL), " +
                 "       (SELECT COUNT(*) FROM sticker_scan c JOIN dbo.box b ON b.id = c.box_id WHERE b.tanggal = it.tanggal " +
-                "          AND b.line_production_id = it.line_production_id AND b.barcode = it.barcode AND b.closed_at IS NULL), " +
+                "          AND b.map_code = it.map_code AND b.barcode = it.barcode AND b.closed_at IS NULL), " +
                 "       p.customer, " +
                 "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, sc.last_at, " +
-                "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.line_production_id = it.line_production_id " +
+                "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
                 "       it.version, p.model, it.added_at, it.start_time, p.product_name, ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 "OUTER APPLY (SELECT COUNT(c.id) AS cnt, MAX(c.scanned_at) AS last_at " +
                 "             FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
-                "             WHERE ps.tanggal = it.tanggal AND ps.line_production_id = it.line_production_id AND ps.barcode = it.barcode " +
+                "             WHERE ps.tanggal = it.tanggal AND ps.map_code = it.map_code AND ps.barcode = it.barcode " +
                 "               AND ps.sticker_no > it.first_off " +
                 "               AND (ps.sticker_no <= it.first_off + it.jumlah OR it.occurrence = it.same_rows)) sc " +
                 "ORDER BY it.urutan";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.CommandTimeout = 30;
 
             using var r = cmd.ExecuteReader();
@@ -131,7 +131,7 @@ namespace LineProductionWPF
         /// </summary>
         /// <param name="products">Part number / model / posisi of every scanned barcode from dbo.product, for scans of a part
         /// that is no longer in the schedule (row deleted), so the per-hour tab shows its name and not just the barcode.</param>
-        public static Dictionary<(string Barcode, int Urutan, int Hour), int> LoadHourlyScans(DateTime tanggal, int lineProductionId,
+        public static Dictionary<(string Barcode, int Urutan, int Hour), int> LoadHourlyScans(DateTime tanggal, string lineCode,
                                                                                  out Dictionary<string, KanbanJob> products)
         {
             var result = new Dictionary<(string, int, int), int>();
@@ -145,17 +145,17 @@ namespace LineProductionWPF
                 "         ROW_NUMBER() OVER (PARTITION BY i.barcode ORDER BY i.urutan) AS occurrence, " +
                 "         COUNT(*) OVER (PARTITION BY i.barcode) AS same_rows " +
                 "  FROM schedule s JOIN schedule_item i ON i.schedule_id = s.id " +
-                "  WHERE s.tanggal = @tanggal AND s.line_production_id = @lp) " +
+                "  WHERE s.tanggal = @tanggal AND s.map_code = @lp) " +
                 "SELECT ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at), COUNT(*), " +
                 "       MAX(COALESCE(p.part_number_code, p.part_number)), MAX(p.model), MAX(p.position), MAX(p.part) " +
                 "FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
                 "LEFT JOIN product p ON p.barcode = ps.barcode " +
                 "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = ps.barcode AND ps.sticker_no > x.first_off " +
                 "             AND (ps.sticker_no <= x.first_off + x.jumlah OR x.occurrence = x.same_rows) ORDER BY x.urutan) it " +
-                "WHERE ps.tanggal = @tanggal AND ps.line_production_id = @lp " +
+                "WHERE ps.tanggal = @tanggal AND ps.map_code = @lp " +
                 "GROUP BY ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at)";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.CommandTimeout = 30;
             using var r = cmd.ExecuteReader();
             products = new Dictionary<string, KanbanJob>(StringComparer.OrdinalIgnoreCase);
@@ -182,7 +182,7 @@ namespace LineProductionWPF
         private sealed record ScheduleEditItem(int Urutan, string Barcode, string Name, int Jumlah, bool CetakBox, string Printer, TimeSpan? StartTime);
 
         /// <summary>The current schedule version and latest edit details of this date + line, or null if no schedule exists.</summary>
-        public static ScheduleRevision? LoadLatestRevision(DateTime tanggal, int lineProductionId)
+        public static ScheduleRevision? LoadLatestRevision(DateTime tanggal, string lineCode)
         {
             using var con = new SqlConnection(ConnectionString);
             con.Open();
@@ -200,9 +200,9 @@ namespace LineProductionWPF
                     "FROM schedule s " +
                     "OUTER APPLY (SELECT TOP (1) id, edited_at, reason, windows_user, machine_name " +
                     "            FROM schedule_edit WHERE schedule_id = s.id ORDER BY version_no DESC) e " +
-                    "WHERE s.tanggal = @tanggal AND s.line_production_id = @lp";
+                    "WHERE s.tanggal = @tanggal AND s.map_code = @lp";
                 cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                cmd.Parameters.AddWithValue("@lp", lineCode);
                 cmd.CommandTimeout = 10;
                 using var r = cmd.ExecuteReader();
                 if (!r.Read()) return null;

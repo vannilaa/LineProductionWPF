@@ -51,7 +51,7 @@ namespace LineProductionWPF
                 {
                     try
                     {
-                        foreach (string code in SchedulerDb.GetBoxScans(_line.Id, _boxName))
+                        foreach (string code in SchedulerDb.GetBoxScans(_line.MapCode, _boxName))
                         {
                             _scans.Add(code);
                             if (!_scanHistory.Contains(code)) _scanHistory.Add(code);

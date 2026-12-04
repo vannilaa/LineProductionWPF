@@ -19,12 +19,12 @@ namespace LineProductionWPF
     public sealed class AppSettings
     {
         // ---- Line of this PC ----
-        /// <summary>line_production.id opened last on this PC (0 = none yet: the line picker opens on the first start).</summary>
-        public int LastLineId { get; set; }
+        /// <summary>line_production.map_code opened last on this PC (empty = none yet: the line picker opens on the first start).</summary>
+        public string LastLineCode { get; set; } = "";
 
         // ---- Checker (printed on the box label, saved per print in box_print_job) ----
-        /// <summary>Checker per line, key = line_production.id. Local to this PC, so another PC never changes it.</summary>
-        public System.Collections.Generic.Dictionary<string, CheckerEntry> Checkers { get; set; } = new();
+        /// <summary>Checker per line, key = line_production.map_code. Local to this PC, so another PC never changes it.</summary>
+        public System.Collections.Generic.Dictionary<string, CheckerEntry> LineCheckers { get; set; } = new();
 
         // ---- Box label printer ----
         /// <summary>Printer for box labels. Empty = the Windows default printer.</summary>
@@ -39,16 +39,16 @@ namespace LineProductionWPF
         public bool EspAutoConnect { get; set; } = false;
 
         /// <summary>The Checker entered today for this line, or "" when none (a new day asks again).</summary>
-        public string CheckerFor(int lineId) =>
-            Checkers.TryGetValue(lineId.ToString(), out var c) && c.Date == Today ? CapitalizeName(c.Name) : "";
+        public string CheckerFor(string lineId) =>
+            LineCheckers.TryGetValue(lineId, out var c) && c.Date == Today ? CapitalizeName(c.Name) : "";
 
         /// <summary>Sets today's Checker of this line (call <see cref="Save"/> after).</summary>
         /// Writes "Checker diisi" / "Checker diganti" to the Log Activity tab when the name changes.
-        public void SetChecker(int lineId, string name, string? lineName = null)
+        public void SetChecker(string lineId, string name, string? lineName = null)
         {
             string before = CheckerFor(lineId);
             string after = CapitalizeName(name);
-            Checkers[lineId.ToString()] = new CheckerEntry { Name = after, Date = Today };
+            LineCheckers[lineId] = new CheckerEntry { Name = after, Date = Today };
             string where = string.IsNullOrWhiteSpace(lineName) ? "" : " (" + lineName + ")";
             if (before.Length == 0) ActivityLog.Add("Checker", "Checker diisi: " + after + where);
             else if (!string.Equals(before, after, StringComparison.Ordinal))

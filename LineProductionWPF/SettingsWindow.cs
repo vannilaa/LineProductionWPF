@@ -51,7 +51,7 @@ namespace LineProductionWPF
             });
             root.Children.Add(_txtChecker);
             root.Children.Add(Hint("Disimpan per line di PC ini. Ditanya lagi saat aplikasi dibuka, saat ganti line, dan setiap hari baru."));
-            _txtChecker.Text = line != null ? st.CheckerFor(line.Id) : "";
+            _txtChecker.Text = line != null ? st.CheckerFor(line.MapCode) : "";
             _txtChecker.IsEnabled = line != null;
 
             // ---- Printer ----
@@ -174,7 +174,7 @@ namespace LineProductionWPF
             }
 
             AppSettings st = AppSettings.Current;
-            if (_line != null) st.SetChecker(_line.Id, checker, _line.Name);
+            if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name);
             st.PrinterName = SelectedPrinter();
             st.EspPort = _cbPort.SelectedItem as string ?? "";
             st.EspBaud = _cbBaud.SelectedItem is int b ? b : 115200;

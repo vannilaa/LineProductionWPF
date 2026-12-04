@@ -85,7 +85,7 @@ namespace LineProductionWPF
             _pickerOpen = true;
             try
             {
-                var dlg = new CetakUlangBoxWindow(_line.Id, recentBoxes) { Owner = this };
+                var dlg = new CetakUlangBoxWindow(_line.MapCode, recentBoxes) { Owner = this };
                 if (dlg.ShowDialog() == true && dlg.PrintedSerial != null)
                 {
                     string ok = BoxLabelPrinter.Describe(BoxLabelPrinter.PrintResult.Printed);

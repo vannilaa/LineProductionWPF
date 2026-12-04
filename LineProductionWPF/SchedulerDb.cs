@@ -136,17 +136,6 @@ namespace LineProductionWPF
             }
         }
 
-        public static string GetLineMapCode(int lineProductionId)
-        {
-            using var con = new SqlConnection(ConnectionString);
-            con.Open();
-            using var cmd = con.CreateCommand();
-            cmd.CommandText = "SELECT ISNULL(LTRIM(RTRIM(map_code)), N'') FROM dbo.line_production WHERE id = @lp";
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
-            object? v = cmd.ExecuteScalar();
-            return v == null || v == DBNull.Value ? "" : (Convert.ToString(v) ?? "").Trim();
-        }
-
         private static SqlCommand Command(SqlConnection con, SqlTransaction tx, string sql)
         {
             var cmd = con.CreateCommand();
@@ -155,10 +144,10 @@ namespace LineProductionWPF
             return cmd;
         }
 
-        private static void AddJobParameters(SqlCommand cmd, DateTime tanggal, int lineProductionId, string barcode)
+        private static void AddJobParameters(SqlCommand cmd, DateTime tanggal, string lineCode, string barcode)
         {
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.Parameters.AddWithValue("@barcode", barcode);
         }
 

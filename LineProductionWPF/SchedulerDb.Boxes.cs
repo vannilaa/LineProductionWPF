@@ -18,7 +18,7 @@ namespace LineProductionWPF
             bool SparePart,
             bool Trial);
 
-        public static BoxLabelData? LoadBoxForReprint(string boxSerial, int lineProductionId)
+        public static BoxLabelData? LoadBoxForReprint(string boxSerial, string lineCode)
         {
             boxSerial = (boxSerial ?? "").Trim();
             if (boxSerial.Length == 0) return null;
@@ -34,10 +34,10 @@ namespace LineProductionWPF
                 "  ISNULL(p.qr_model_part_number, 0), b.spare_part, b.trial " +
                 "FROM dbo.box b " +
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
-                "LEFT JOIN dbo.line_production lp ON lp.id = b.line_production_id " +
-                "WHERE b.serial = @serial AND b.line_production_id = @lp";
+                "LEFT JOIN dbo.line_production lp ON lp.map_code = b.map_code " +
+                "WHERE b.serial = @serial AND b.map_code = @lp";
             cmd.Parameters.AddWithValue("@serial", boxSerial);
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
 
@@ -56,7 +56,7 @@ namespace LineProductionWPF
                 Trial: Convert.ToBoolean(r.GetValue(11)));
         }
 
-        public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, int lineProductionId)
+        public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, string lineCode)
         {
             var list = new List<ScannedBoxRow>();
             using var con = new SqlConnection(ConnectionString);
@@ -80,10 +80,10 @@ namespace LineProductionWPF
                 "LEFT JOIN dbo.product p ON p.barcode = b.barcode " +
                 "OUTER APPLY (SELECT TOP (1) reprint_count, reprint_reason " +
                 "             FROM dbo.box_print_job WHERE box_id = b.id ORDER BY id DESC) bp " +
-                "WHERE b.tanggal = @tanggal AND b.line_production_id = @lp AND b.closed_at IS NOT NULL " +
+                "WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.closed_at IS NOT NULL " +
                 "ORDER BY b.closed_at DESC, b.id DESC";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.CommandTimeout = 30;
 
             using var r = cmd.ExecuteReader();
@@ -121,7 +121,7 @@ namespace LineProductionWPF
         /// every later print is a reprint with reprint_count 1, 2, ... and needs a reason.
         /// Call only AFTER the label really printed. Returns false when the box is not found.
         /// </summary>
-        public static bool RecordBoxPrint(string boxSerial, int lineProductionId, string checkerName, string? printer,
+        public static bool RecordBoxPrint(string boxSerial, string lineCode, string checkerName, string? printer,
                                           string? reason, string? note, BoxSpecialChange? change = null)
         {
             using var con = new SqlConnection(ConnectionString);
@@ -130,10 +130,10 @@ namespace LineProductionWPF
 
             int boxId, printCount;
             using (var cmd = Command(con, tx,
-                "SELECT id, print_count FROM dbo.box WITH (UPDLOCK, HOLDLOCK) WHERE serial = @serial AND line_production_id = @lp"))
+                "SELECT id, print_count FROM dbo.box WITH (UPDLOCK, HOLDLOCK) WHERE serial = @serial AND map_code = @lp"))
             {
                 cmd.Parameters.AddWithValue("@serial", boxSerial);
-                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                cmd.Parameters.AddWithValue("@lp", lineCode);
                 using var r = cmd.ExecuteReader();
                 if (!r.Read()) return false;
                 boxId = r.GetInt32(0);
@@ -180,14 +180,14 @@ namespace LineProductionWPF
         }
 
         /// <summary>dbo.box.print_count of a box of this line (0 = label never printed), or null when the box is not found.</summary>
-        public static int? GetBoxPrintCount(string boxSerial, int lineProductionId)
+        public static int? GetBoxPrintCount(string boxSerial, string lineCode)
         {
             using var con = new SqlConnection(ConnectionString);
             con.Open();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "SELECT print_count FROM dbo.box WHERE serial = @serial AND line_production_id = @lp";
+            cmd.CommandText = "SELECT print_count FROM dbo.box WHERE serial = @serial AND map_code = @lp";
             cmd.Parameters.AddWithValue("@serial", boxSerial);
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             object? v = cmd.ExecuteScalar();
             return v == null || v is DBNull ? null : Convert.ToInt32(v);
         }
@@ -204,7 +204,7 @@ namespace LineProductionWPF
         /// </summary>
         public sealed record BoxSpecialChange(bool? SparePart, IReadOnlyCollection<long>? TrialScanIds, string? TrialNote);
 
-        public static BoxSpecialState? LoadBoxSpecialState(string boxSerial, int lineProductionId)
+        public static BoxSpecialState? LoadBoxSpecialState(string boxSerial, string lineCode)
         {
             boxSerial = (boxSerial ?? "").Trim();
             if (boxSerial.Length == 0) return null;
@@ -216,9 +216,9 @@ namespace LineProductionWPF
             string? trialNote;
             using (var cmd = con.CreateCommand())
             {
-                cmd.CommandText = "SELECT id, print_count, spare_part, trial, trial_note FROM dbo.box WHERE serial = @serial AND line_production_id = @lp";
+                cmd.CommandText = "SELECT id, print_count, spare_part, trial, trial_note FROM dbo.box WHERE serial = @serial AND map_code = @lp";
                 cmd.Parameters.AddWithValue("@serial", boxSerial);
-                cmd.Parameters.AddWithValue("@lp", lineProductionId);
+                cmd.Parameters.AddWithValue("@lp", lineCode);
                 using var r = cmd.ExecuteReader();
                 if (!r.Read()) return null;
                 boxId = r.GetInt32(0);
@@ -292,7 +292,7 @@ namespace LineProductionWPF
         private static string? Trunc(string? value, int max) =>
             value == null ? null : (value.Length <= max ? value : value.Substring(0, max));
 
-        public static List<string> GetBoxScans(int lineProductionId, string boxSerial)
+        public static List<string> GetBoxScans(string lineCode, string boxSerial)
         {
             var result = new List<string>();
             if (string.IsNullOrWhiteSpace(boxSerial)) return result;
@@ -303,9 +303,9 @@ namespace LineProductionWPF
                 "FROM dbo.box b " +
                 "JOIN dbo.sticker_scan ss ON ss.box_id = b.id " +
                 "JOIN dbo.print_sticker ps ON ps.id = ss.print_sticker_id " +
-                "WHERE b.line_production_id = @lp AND b.serial = @serial " +
+                "WHERE b.map_code = @lp AND b.serial = @serial " +
                 "ORDER BY ss.id", con);
-            cmd.Parameters.AddWithValue("@lp", lineProductionId);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.Parameters.AddWithValue("@serial", boxSerial);
             using var r = cmd.ExecuteReader();
             while (r.Read())

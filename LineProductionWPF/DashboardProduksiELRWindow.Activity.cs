@@ -63,10 +63,10 @@ namespace LineProductionWPF
         }
 
         // " oleh Fachri" for the Log Activity tab: today's Checker of the line on screen
-        private string By() => By(_line?.Id);
-        private static string By(int? lineId)
+        private string By() => By(_line?.MapCode);
+        private static string By(string? lineId)
         {
-            string checker = lineId.HasValue ? AppSettings.Current.CheckerFor(lineId.Value) : "";
+            string checker = lineId != null ? AppSettings.Current.CheckerFor(lineId) : "";
             return " oleh " + (checker.Length > 0 ? checker : "(Checker belum diisi)");
         }
 

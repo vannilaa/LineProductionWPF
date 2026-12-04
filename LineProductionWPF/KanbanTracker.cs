@@ -58,7 +58,7 @@ namespace LineProductionWPF
         public bool IsPaused => _pauses.Count > 0 && _pauses[_pauses.Count - 1].To == null;
 
         /// <summary>Switch to another date + line: loads the pauses saved for that day (if any).</summary>
-        public void Open(DateTime date, int lineId)
+        public void Open(DateTime date, string lineId)
         {
             _date = date.Date;
             _key = date.ToString("yyyy-MM-dd") + "|" + lineId;

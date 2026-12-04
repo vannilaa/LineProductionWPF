@@ -3,7 +3,8 @@ namespace LineProductionWPF
     /// <summary>One line production (table line_production of the DailyScheduler database).</summary>
     public class KanbanLine
     {
-        public int Id { get; set; }
+        /// <summary>Key of the line (column map_code).</summary>
+        public string MapCode { get; set; } = "";
         public string Name { get; set; } = "";
 
         /// <summary>Previous name of the line (column old_name); the website still filters on it. Empty = not set.</summary>
