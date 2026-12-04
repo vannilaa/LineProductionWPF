@@ -58,14 +58,14 @@ namespace LineProductionWPF
                 "  WHERE s.tanggal = @tanggal AND s.map_code = @lp) " +
                 "SELECT it.urutan, it.barcode, it.jumlah, " +
                 "       COALESCE(p.part_number_code, p.part_number, sa.item_code), p.job_no, COALESCE(p.position, sa.position), COALESCE(p.target_per_jam, sa.target_per_jam), " +
-                "       ISNULL(sc.cnt, 0), COALESCE(p.qty_per_box, sa.qty_per_box, 0), COALESCE(p.part, sa.part), " +
+                "       ISNULL(sc.cnt, 0) + ISNULL(bx.qty, 0), COALESCE(p.qty_per_box, sa.qty_per_box, 0), COALESCE(p.part, sa.part), " +
                 "       CASE WHEN it.jumlah > 0 THEN ((it.jumlah - 1) / CASE WHEN COALESCE(p.qty_per_box, sa.qty_per_box) > 0 THEN COALESCE(p.qty_per_box, sa.qty_per_box) ELSE 1 END) + 1 ELSE 0 END, " +
                 "       (SELECT COUNT(*) FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NOT NULL), " +
                 "       (SELECT COUNT(*) FROM sticker_scan c JOIN dbo.box b ON b.id = c.box_id WHERE b.tanggal = it.tanggal " +
                 "          AND b.map_code = it.map_code AND b.barcode = it.barcode AND b.closed_at IS NULL), " +
                 "       p.customer, " +
-                "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, sc.last_at, " +
+                "       it.first_off, it.occurrence, it.same_rows, it.barcode_total, it.created_at, COALESCE(sc.last_at, bx.last_at), " +
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
                 "       it.version, COALESCE(p.model, sa.model), it.added_at, it.start_time, COALESCE(p.product_name, sa.item_name), ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part, " +
@@ -73,6 +73,7 @@ namespace LineProductionWPF
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 SubAssyApply("it.barcode") +
+                SubAssyRowBoxes +
                 "OUTER APPLY (SELECT COUNT(c.id) AS cnt, MAX(c.scanned_at) AS last_at " +
                 "             FROM print_sticker ps JOIN sticker_scan c ON c.print_sticker_id = ps.id " +
                 "             WHERE ps.tanggal = it.tanggal AND ps.map_code = it.map_code AND ps.barcode = it.barcode " +
@@ -157,7 +158,19 @@ namespace LineProductionWPF
                 "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = ps.barcode AND ps.sticker_no > x.first_off " +
                 "             AND (ps.sticker_no <= x.first_off + x.jumlah OR x.occurrence = x.same_rows) ORDER BY x.urutan) it " +
                 "WHERE ps.tanggal = @tanggal AND ps.map_code = @lp " +
-                "GROUP BY ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at)";
+                "GROUP BY ps.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, c.scanned_at) " +
+                // Sub Assy: only boxes are recorded; their pieces count in the hour the box was scanned.
+                "UNION ALL " +
+                "SELECT b.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, b.closed_at), SUM(b.qty_per_box), " +
+                "       MAX(sa.item_code), MAX(sa.model), MAX(sa.position), MAX(sa.part) " +
+                "FROM (SELECT b.barcode, b.qty_per_box, b.closed_at, " +
+                "             SUM(b.qty_per_box) OVER (PARTITION BY b.barcode ORDER BY b.box_no ROWS UNBOUNDED PRECEDING) - b.qty_per_box AS start_no " +
+                "      FROM dbo.box b WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.closed_at IS NOT NULL AND " + BoxOnly + ") b " +
+                "LEFT JOIN product p ON p.barcode = b.barcode " +
+                SubAssyApply("b.barcode") +
+                "OUTER APPLY (SELECT TOP (1) x.urutan FROM items x WHERE x.barcode = b.barcode AND b.start_no >= x.first_off " +
+                "             AND (b.start_no < x.first_off + x.jumlah OR x.occurrence = x.same_rows) ORDER BY x.urutan) it " +
+                "GROUP BY b.barcode, ISNULL(it.urutan, 0), DATEPART(HOUR, b.closed_at)";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             cmd.Parameters.AddWithValue("@lp", lineCode);
             cmd.CommandTimeout = 30;

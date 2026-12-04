@@ -114,7 +114,7 @@ namespace LineProductionWPF
         public int ScansInOpenBox { get; init; }    // scans in the still-open box (0 right after a box closed)
         public int ScansInBox { get; init; }        // total scans in the box this scan went into (also when it just closed)
         public string BoxSerial { get; init; } = "";   // name of the box THIS scan went into (also when it just closed), "" if it has none
-        public int ItemsSaved { get; init; } = 1;  // pieces saved by this scan (manual entry = product.persap, Sub Assy = qty per box)
+        public int ItemsSaved { get; init; } = 1;  // pieces saved by this scan (manual entry = product.persap, Sub Assy = pieces of the box)
         /// <summary>Boxes closed by this scan (manual entry can close more than one). Null = use BoxSerial when ScansInOpenBox == 0.</summary>
         public IReadOnlyList<string>? ClosedBoxSerials { get; init; }
         public bool Saved => Outcome == ScanOutcome.Saved;

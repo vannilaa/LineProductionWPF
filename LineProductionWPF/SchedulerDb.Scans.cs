@@ -34,37 +34,6 @@ namespace LineProductionWPF
             jobBarcode = (jobBarcode ?? "").Trim();
             if (!string.Equals(jobBarcode, (enteredBarcode ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
                 return Reject(ScanOutcome.WrongJob, "PERINGATAN: Barcode " + enteredBarcode + " bukan barcode job yang sedang aktif (" + jobBarcode + ").");
-
-            // Product check (model + part number) and persap.
-            return RecordPackScan(tanggal, lineCode, jobBarcode, (con, tx) =>
-            {
-                using var cmd = Command(con, tx,
-                    "SELECT TOP (1) ISNULL(persap, 0), COALESCE(part_number_code, part_number, N'') FROM dbo.product " +
-                    "WHERE barcode = @barcode " +
-                    "  AND UPPER(LTRIM(RTRIM(ISNULL(model, N'')))) = UPPER(@model) " +
-                    "  AND (UPPER(LTRIM(RTRIM(ISNULL(part_number, N'')))) = UPPER(@pn) " +
-                    "       OR UPPER(LTRIM(RTRIM(ISNULL(part_number_code, N'')))) = UPPER(@pn))");
-                cmd.Parameters.AddWithValue("@barcode", jobBarcode);
-                cmd.Parameters.AddWithValue("@model", (model ?? "").Trim());
-                cmd.Parameters.AddWithValue("@pn", (partNumber ?? "").Trim());
-                using var reader = cmd.ExecuteReader();
-                if (!reader.Read())
-                    return (null, Reject(ScanOutcome.WrongJob, "PERINGATAN: Model / part number tidak cocok dengan produk job yang sedang aktif."));
-                int persap = Convert.ToInt32(reader.GetValue(0));
-                if (persap <= 0)
-                    return (null, Reject(ScanOutcome.InvalidInput, "Per SAP (product.persap) produk ini belum diatur. Scan tidak disimpan."));
-                return (new Pack(persap, reader.GetString(1), (model ?? "").Trim(), "Input manual", "per SAP", "Input manual LineProductionWPF"), null);
-            }, qtyPerBox, plannedQuantity, rowFirstNo, rowLastNo, rowQuantity, checkerName, isSparePart);
-        }
-
-        /// <summary>What one pack scan saves: how many pieces, the names stored on its print_job and the texts of the message.</summary>
-        private sealed record Pack(int Size, string PartNumber, string Model, string Label, string SizeName, string JobNote);
-
-        /// <summary>Shared by the manual entry and the Sub Assy scan. <paramref name="findPack"/> returns the pack, or why it is refused.</summary>
-        private static ScanResult RecordPackScan(DateTime tanggal, string lineCode, string jobBarcode,
-            Func<SqlConnection, SqlTransaction, (Pack? Pack, ScanResult? Refusal)> findPack,
-            int qtyPerBox, int plannedQuantity, int rowFirstNo, int rowLastNo, int rowQuantity, string? checkerName, bool isSparePart)
-        {
             if (ValidateQuantities(qtyPerBox, plannedQuantity, rowQuantity) is { } invalid)
                 return invalid;
 
@@ -77,9 +46,27 @@ namespace LineProductionWPF
                 if (!TryLockJob(con, tx, tanggal, lineCode, jobBarcode))
                     return Reject(ScanOutcome.Busy, "Sistem sedang sibuk. Scan ulang item ini.");
 
-                // 2. Product check and pack size.
-                var (pack, refusal) = findPack(con, tx);
-                if (pack == null) return refusal!;
+                // 2. Product check (model + part number) and persap.
+                int persap;
+                string productPartNumber;
+                using (var cmd = Command(con, tx,
+                    "SELECT TOP (1) ISNULL(persap, 0), COALESCE(part_number_code, part_number, N'') FROM dbo.product " +
+                    "WHERE barcode = @barcode " +
+                    "  AND UPPER(LTRIM(RTRIM(ISNULL(model, N'')))) = UPPER(@model) " +
+                    "  AND (UPPER(LTRIM(RTRIM(ISNULL(part_number, N'')))) = UPPER(@pn) " +
+                    "       OR UPPER(LTRIM(RTRIM(ISNULL(part_number_code, N'')))) = UPPER(@pn))"))
+                {
+                    cmd.Parameters.AddWithValue("@barcode", jobBarcode);
+                    cmd.Parameters.AddWithValue("@model", (model ?? "").Trim());
+                    cmd.Parameters.AddWithValue("@pn", (partNumber ?? "").Trim());
+                    using var reader = cmd.ExecuteReader();
+                    if (!reader.Read())
+                        return Reject(ScanOutcome.WrongJob, "PERINGATAN: Model / part number tidak cocok dengan produk job yang sedang aktif.");
+                    persap = Convert.ToInt32(reader.GetValue(0));
+                    productPartNumber = reader.GetString(1);
+                }
+                if (persap <= 0)
+                    return Reject(ScanOutcome.InvalidInput, "Per SAP (product.persap) produk ini belum diatur. Scan tidak disimpan.");
 
                 // 3. Only for jobs without printed stickers (written-off stickers don't count: printed by mistake, then voided).
                 using (var cmd = Command(con, tx,
@@ -100,7 +87,7 @@ namespace LineProductionWPF
                 if (room <= 0)
                     return Reject(ScanOutcome.JobFull, "Jumlah scan untuk job ini sudah mencapai jumlah rencana.");
                 // Last pack of the job is short: save only what is left (closes the job and its leftover box).
-                int count = Math.Min(pack.Size, room);
+                int count = Math.Min(persap, room);
 
                 // 5. Free sticker numbers inside this row's range.
                 var used = new HashSet<int>();
@@ -127,13 +114,12 @@ namespace LineProductionWPF
                     "                       sticker_size, sticker_count, is_reprint, reprint_count, reprint_reason, reprint_note, windows_user, machine_name) " +
                     "OUTPUT INSERTED.id " +
                     "SELECT @tanggal, @lp, ISNULL(lp.name, N''), @barcode, @pn, @model, N'MANUAL', " +
-                    "       N'MANUAL', @count, 0, 0, NULL, @note, @user, @machine " +
+                    "       N'MANUAL', @count, 0, 0, NULL, N'Input manual LineProductionWPF', @user, @machine " +
                     "FROM (SELECT 1 AS x) d LEFT JOIN dbo.line_production lp ON lp.map_code = @lp"))
                 {
                     AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
-                    cmd.Parameters.AddWithValue("@pn", pack.PartNumber);
-                    cmd.Parameters.AddWithValue("@model", pack.Model);
-                    cmd.Parameters.AddWithValue("@note", pack.JobNote);
+                    cmd.Parameters.AddWithValue("@pn", productPartNumber);
+                    cmd.Parameters.AddWithValue("@model", (model ?? "").Trim());
                     cmd.Parameters.AddWithValue("@count", count);
                     cmd.Parameters.AddWithValue("@user", Environment.UserName);
                     cmd.Parameters.AddWithValue("@machine", Environment.MachineName);
@@ -195,9 +181,9 @@ namespace LineProductionWPF
                 return new ScanResult
                 {
                     Outcome = ScanOutcome.Saved,
-                    Message = (count < pack.Size
-                                  ? pack.Label + ": hanya " + count + " pcs disimpan (sisa job), bukan " + pack.Size + "."
-                                  : pack.Label + " tersimpan: " + pack.Size + " pcs (" + pack.SizeName + ").") +
+                    Message = (count < persap
+                                  ? "Input manual: hanya " + count + " pcs disimpan (sisa job), bukan " + persap + "."
+                                  : "Input manual tersimpan: " + persap + " pcs (per SAP).") +
                               " Box " + boxNumber + ": " + scansInBox + "/" + qtyPerBox + ".",
                     CompletedBoxes = completedBoxes,
                     ScansInOpenBox = closeBox ? 0 : scansInBox,
