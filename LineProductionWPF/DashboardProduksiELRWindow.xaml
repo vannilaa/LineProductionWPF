@@ -286,6 +286,8 @@
                         <!-- buttons 2 -->
                         <ColumnDefinition Width="Auto"/>
                         <!-- date and time -->
+                        <ColumnDefinition Width="Auto"/>
+                        <!-- exit (Sub Assy only) -->
                     </Grid.ColumnDefinitions>
 
                     <Border x:Name="bdNomorLine" Grid.Column="0" Background="#0234FD" CornerRadius="6"
@@ -332,6 +334,9 @@
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                         <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
                             Click="btnCetakUlang_Click"/>
+                        <!-- Sub Assy has no footer: its buttons and texts sit in the header / scan panel -->
+                        <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
+                            Visibility="Collapsed" Click="btnSettings_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="5" VerticalAlignment="Center">
@@ -346,12 +351,19 @@
                                FontSize="18" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="txtClockTime" Text="14:56:12"
                                FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="txtCheckerSub" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis"
+                               Text="{Binding Text, ElementName=txtChecker}"
+                               Foreground="{Binding Foreground, ElementName=txtChecker}"/>
                     </StackPanel>
+
+                    <Button x:Name="btnKeluarSub" Grid.Column="7" Content="KELUAR" Style="{StaticResource StopButton}"
+                        Width="90" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed" Click="btnKeluar_Click"/>
                 </Grid>
             </Border>
 
             <!-- ================= KPI CARDS ================= -->
-            <Grid Grid.Row="1" Margin="10,0">
+            <Grid x:Name="gridKpi" Grid.Row="1" Margin="10,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
@@ -415,7 +427,7 @@
             <!-- ================= MAIN AREA ================= -->
             <Grid Grid.Row="2" Margin="10,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition x:Name="colScan" Width="200"/>
                     <!-- scan panel: fixed width (half of the original 340) -->
                     <ColumnDefinition Width="*"/>
                     <!-- tabs: takes the rest -->
@@ -434,6 +446,11 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                             <!-- list fills the rest -->
+                            <RowDefinition Height="Auto"/>
+                            <!-- rows 8-11: Sub Assy moves the scan box down here (see ApplySubAssyView) -->
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
@@ -457,7 +474,7 @@
                         </Border>
 
                         <!-- items scanned in the open box / items per box (left, right under the scan box) -->
-                        <Border Grid.Row="4" Background="#EEF4FA" Padding="8,2" Margin="0,1,0,0">
+                        <Border x:Name="bdScanCount" Grid.Row="4" Background="#EEF4FA" Padding="8,2" Margin="0,1,0,0">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                 <TextBlock x:Name="txtScanned" Text="0" FontSize="24" FontWeight="Bold" Foreground="#2F6FE4"/>
                                 <TextBlock Text=" / " FontSize="24" FontWeight="Bold" Foreground="#6B7280"/>
@@ -482,8 +499,50 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
 
+                        <!-- Sub Assy: two box cards (big = current job, below = whole day) in the place of the scan list -->
+                        <Grid x:Name="gridSubCards" Grid.Row="6" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#EEF4FA" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="TARGET BOX" Style="{StaticResource CardTitle}" Foreground="Black"/>
+                                    <Border DockPanel.Dock="Bottom" Style="{StaticResource TotalChip}">
+                                        <DockPanel>
+                                            <TextBlock Text="SEHARIAN" Style="{StaticResource TotalCaption}"/>
+                                            <TextBlock x:Name="txtSubTargetDay" Text="0" Style="{StaticResource TotalValue}"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <Viewbox>
+                                        <TextBlock x:Name="txtSubTargetJob" Text="0" FontSize="96" FontWeight="Bold" Foreground="Black"/>
+                                    </Viewbox>
+                                </DockPanel>
+                            </Border>
+                            <Border Grid.Row="1" Background="#EEF4FA" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="ACTUAL BOX" Style="{StaticResource CardTitle}" Foreground="#0800FF"/>
+                                    <Border DockPanel.Dock="Bottom" Style="{StaticResource TotalChip}">
+                                        <DockPanel>
+                                            <TextBlock Text="SEHARIAN" Style="{StaticResource TotalCaption}"/>
+                                            <TextBlock x:Name="txtSubActualDay" Text="0" Style="{StaticResource TotalValue}"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <Viewbox>
+                                        <TextBlock x:Name="txtSubActualJob" Text="0" FontSize="96" FontWeight="Bold" Foreground="#0800FF"/>
+                                    </Viewbox>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock x:Name="txtStatusSub" Grid.Row="11" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" MaxHeight="68" Margin="0,6,0,0"
+                               Text="{Binding Text, ElementName=txtStatus}" ToolTip="{Binding Text, ElementName=txtStatus}"
+                               Foreground="{Binding Foreground, ElementName=txtStatus}"
+                               FontWeight="{Binding FontWeight, ElementName=txtStatus}"/>
+
                         <!-- boxes closed today / boxes needed for the whole day -->
-                        <Border Grid.Row="7" Background="#EEF4FA" Padding="8,2" Margin="0,8,0,0">
+                        <Border x:Name="bdBoxCount" Grid.Row="7" Background="#EEF4FA" Padding="8,2" Margin="0,8,0,0">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <TextBlock x:Name="txtBoxesDone" Text="0" FontSize="24" FontWeight="Bold" Foreground="#2F6FE4"/>
                                 <TextBlock Text=" / " FontSize="24" FontWeight="Bold" Foreground="#6B7280"/>
@@ -884,7 +943,7 @@
             </Grid>
 
             <!-- ================= FOOTER ================= -->
-            <Border Grid.Row="3" Background="White" Padding="24,8">
+            <Border x:Name="bdFooter" Grid.Row="3" Background="White" Padding="24,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

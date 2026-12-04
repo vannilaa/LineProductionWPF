@@ -304,6 +304,8 @@ namespace LineProductionWPF
             }
             txtBoxesDone.Text = done.ToString();
             txtBoxesDay.Text = required.ToString();
+
+            UpdateSubAssyCards();
         }
 
         private void ResetScanPanel()
