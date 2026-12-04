@@ -342,10 +342,12 @@
                             Click="btnCetakUlang_Click"/>
                         <!-- Sub Assy only: operator name, then Container -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <TextBlock x:Name="txtOperator" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
-                                   TextAlignment="Right" MaxWidth="130" TextWrapping="Wrap" Margin="3,0"
-                                   VerticalAlignment="Center"
-                                   Foreground="{Binding Foreground, ElementName=txtChecker}"/>
+                            <!-- a long name wraps downwards and the whole text gets smaller, so it stays one button high -->
+                            <Viewbox StretchDirection="DownOnly" MaxHeight="36" MaxWidth="130" Margin="3,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="txtOperator" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
+                                       TextAlignment="Right" MaxWidth="130" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, ElementName=txtChecker}"/>
+                            </Viewbox>
                             <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
                                 Visibility="Collapsed" Click="btnContainer_Click"/>
                         </StackPanel>
