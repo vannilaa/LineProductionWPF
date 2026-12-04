@@ -287,7 +287,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <!-- date and time -->
                         <ColumnDefinition Width="Auto"/>
-                        <!-- exit (Sub Assy only) -->
+                        <!-- Pengaturan / KELUAR (Sub Assy only; it swaps places with the clock there) -->
                     </Grid.ColumnDefinitions>
 
                     <Border x:Name="bdNomorLine" Grid.Column="0" Background="#0234FD" CornerRadius="6"
@@ -358,15 +358,15 @@
                             Click="btnPause_Click"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="6" Margin="10,0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel x:Name="pnlClock" Grid.Column="6" Margin="10,0" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <TextBlock x:Name="txtClockDate" Text="28 Oktober 2026"
                                FontSize="18" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="txtClockTime" Text="14:56:12"
                                FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (operator left of Container, status in the scan panel) -->
-                    <StackPanel Grid.Column="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (they move next to the other buttons, operator left of Container, status in the scan panel) -->
+                    <StackPanel x:Name="pnlExit" Grid.Column="7" VerticalAlignment="Center">
                         <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
                             Visibility="Collapsed" Click="btnSettings_Click"/>
                         <Button x:Name="btnKeluarSub" Content="KELUAR" Style="{StaticResource StopButton}"

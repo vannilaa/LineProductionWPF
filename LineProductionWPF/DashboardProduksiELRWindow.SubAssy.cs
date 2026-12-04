@@ -50,6 +50,9 @@ namespace LineProductionWPF
             NomorLine.FontSize = subAssy ? 24 : 36;
             NomorLine.MaxWidth = subAssy ? 180 : 340;
             bdNomorLine.Padding = subAssy ? new Thickness(12, 6, 12, 6) : new Thickness(16, 8, 16, 8);
+            // Sub Assy: the six buttons form two rows side by side, the date and clock go to the far right.
+            Grid.SetColumn(pnlExit, subAssy ? 6 : 7);
+            Grid.SetColumn(pnlClock, subAssy ? 7 : 6);
         }
 
         /// <summary>
