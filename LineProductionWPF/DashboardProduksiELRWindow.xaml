@@ -274,7 +274,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <!-- line number -->
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition x:Name="colCode" Width="Auto"/>
                         <!-- part number + model / job no -->
                         <ColumnDefinition x:Name="colPosisi" Width="150"/>
                         <!-- posisi / part (collapsed while there is no job) -->
@@ -295,23 +295,28 @@
                      Cursor="Hand" MouseLeftButtonUp="bdNomorLine_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="NomorLine" Text="NOMOR  LINE"
-                             FontSize="36" FontWeight="Bold" Foreground="White"/>
+                             FontSize="36" FontWeight="Bold" Foreground="White"
+                             TextWrapping="Wrap" MaxWidth="340" VerticalAlignment="Center"/>
                             <TextBlock Text=" ▼" FontSize="20" Foreground="White" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
-                    <StackPanel Grid.Column="1" Margin="5,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="PartNomor" Text="PART NOMOR"
-                               FontSize="36" FontWeight="Bold"/>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="Model" Text="MODEL" Style="{StaticResource HeaderSub}"/>
-                            <TextBlock x:Name="HeaderJobSeparator" Text=" | " Style="{StaticResource HeaderSub}"/>
-                            <TextBlock x:Name="JobNo" Text="JOB NO" Style="{StaticResource HeaderSub}"/>
+                    <!-- shrinks (never grows) when its column is narrower than the text -->
+                    <Viewbox Grid.Column="1" Margin="5,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                             StretchDirection="DownOnly">
+                        <StackPanel>
+                            <TextBlock x:Name="PartNomor" Text="PART NOMOR"
+                                   FontSize="36" FontWeight="Bold"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Model" Text="MODEL" Style="{StaticResource HeaderSub}"/>
+                                <TextBlock x:Name="HeaderJobSeparator" Text=" | " Style="{StaticResource HeaderSub}"/>
+                                <TextBlock x:Name="JobNo" Text="JOB NO" Style="{StaticResource HeaderSub}"/>
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
+                    </Viewbox>
 
                     <StackPanel Grid.Column="2" Margin="5,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="Posisi" Text="POSISI" Style="{StaticResource HeaderSub}"/>
-                        <TextBlock x:Name="PartHeader" Text="PART" Style="{StaticResource HeaderSub}"/>
+                        <TextBlock x:Name="Posisi" Text="POSISI" Style="{StaticResource HeaderSub}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PartHeader" Text="PART" Style="{StaticResource HeaderSub}" TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <!-- Customer of the current job: logo (hidden when there is no logo file) + name.
@@ -352,7 +357,7 @@
                         <TextBlock x:Name="txtClockTime" Text="14:56:12"
                                FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="txtCheckerSub" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="170" TextWrapping="Wrap"
                                Text="{Binding Text, ElementName=txtChecker}"
                                Foreground="{Binding Foreground, ElementName=txtChecker}"/>
                     </StackPanel>

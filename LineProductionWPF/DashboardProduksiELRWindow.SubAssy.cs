@@ -38,6 +38,29 @@ namespace LineProductionWPF
             txtScan.Height = subAssy ? 36 : 24;
             txtScan.FontSize = subAssy ? 18 : SystemFonts.MessageFontSize;
             colScan.Width = new GridLength(subAssy ? 300 : 200);
+            ApplySubAssyHeader(subAssy);
+        }
+
+        // Sub Assy has two more header items (Pengaturan, KELUAR, checker), so the line name is smaller and wraps sooner.
+        private void ApplySubAssyHeader(bool subAssy)
+        {
+            NomorLine.FontSize = subAssy ? 24 : 36;
+            NomorLine.MaxWidth = subAssy ? 180 : 340;
+            bdNomorLine.Padding = subAssy ? new Thickness(12, 6, 12, 6) : new Thickness(16, 8, 16, 8);
+        }
+
+        /// <summary>
+        /// Widths of the three info columns (item code, posisi / part, customer or item name). In the Sub Assy view they
+        /// share only the space the line name, buttons, clock and KELUAR leave, so those are never pushed off screen.
+        /// </summary>
+        private void SizeHeaderColumns()
+        {
+            bool hasJob = _current != null;
+            // no job: the long "TIDAK ADA JADWAL HARI INI" title needs the room of the posisi / customer columns
+            colCode.Width = _subAssyView ? new GridLength(1.4, GridUnitType.Star) : GridLength.Auto;
+            colPosisi.Width = !hasJob ? new GridLength(0)
+                : _subAssyView ? new GridLength(0.8, GridUnitType.Star) : new GridLength(150);
+            colCustomer.MinWidth = !hasJob || _subAssyView ? 0 : 170;
         }
 
         /// <summary>
