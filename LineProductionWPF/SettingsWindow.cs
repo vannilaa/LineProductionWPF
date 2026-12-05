@@ -19,6 +19,7 @@ namespace LineProductionWPF
 
         private readonly SerialMonitorView _serial;
         private readonly KanbanLine? _line;   // the line on the dashboard: the Checker field is for this line
+        private readonly string _role;         // "Checker", or "Operator" on a Sub Assy line
         private readonly TextBox _txtChecker = new TextBox { FontSize = 16, MaxLength = 100, Margin = new Thickness(0, 4, 0, 2) };
         private readonly ComboBox _cbPrinter = new ComboBox { FontSize = 14, MinWidth = 260 };
         private readonly TextBlock _txtPrinterStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
@@ -29,8 +30,9 @@ namespace LineProductionWPF
         private readonly TextBlock _txtEspStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0), Foreground = Brushes.DimGray };
         private readonly TextBlock _txtError = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-        public SettingsWindow(SerialMonitorView serial, KanbanLine? line)
+        public SettingsWindow(SerialMonitorView serial, KanbanLine? line, bool subAssy)
         {
+            _role = AppSettings.RoleName(subAssy);
             _serial = serial;
             _line = line;
             AppSettings st = AppSettings.Current;
@@ -44,10 +46,10 @@ namespace LineProductionWPF
             var root = new StackPanel { Margin = new Thickness(16) };
 
             // ---- Checker ----
-            root.Children.Add(Header("Checker"));
+            root.Children.Add(Header(_role));
             root.Children.Add(new TextBlock
             {
-                Text = line != null ? "Nama checker " + line.Name + " (dicetak di label box):" : "Pilih line dulu, baru Checker bisa diisi."
+                Text = line != null ? "Nama " + _role.ToLowerInvariant() + " " + line.Name + " (dicetak di label box):" : "Pilih line dulu, baru " + _role + " bisa diisi."
             });
             root.Children.Add(_txtChecker);
             root.Children.Add(Hint("Disimpan per line di PC ini. Ditanya lagi saat aplikasi dibuka, saat ganti line, dan setiap hari baru."));
@@ -168,7 +170,7 @@ namespace LineProductionWPF
             string checker = (_txtChecker.Text ?? "").Trim();
             if (_line != null && checker.Length == 0)
             {
-                ShowError("Isi nama Checker.");
+                ShowError("Isi nama " + _role + ".");
                 _txtChecker.Focus();
                 return;
             }

@@ -55,6 +55,9 @@ namespace LineProductionWPF
                 ActivityLog.Add("Checker", "Checker diganti: " + before + " -> " + after + where);
         }
 
+        /// <summary>What the screens call the person on duty: "Operator" on Sub Assy, "Checker" elsewhere (same saved name).</summary>
+        public static string RoleName(bool subAssy) => subAssy ? "Operator" : "Checker";
+
         /// <summary>First letter of every word upper case ("fachri" → "Fachri", "muhammad fachri" → "Muhammad Fachri");
         /// the other letters stay as typed. Extra spaces are removed.</summary>
         public static string CapitalizeName(string? name)

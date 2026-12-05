@@ -54,6 +54,7 @@ namespace LineProductionWPF
         private int _scanHistoryPosition;
         private string _scanHistoryDraft = "";
         private bool _pickerOpen;
+        private bool _askCheckerPending;   // ask the Checker / Operator once the line's first read is done
 
         // Scans are saved one at a time, in the order they were scanned, each for the job that was active when scanned.
         private sealed record PendingScan(KanbanLine Line, KanbanJob Job, DateTime Date, string Code);
@@ -113,7 +114,7 @@ namespace LineProductionWPF
             _pickerOpen = true;
             try
             {
-                var dlg = new SettingsWindow(serialMonitor, _line) { Owner = this };
+                var dlg = new SettingsWindow(serialMonitor, _line, _subAssyView) { Owner = this };
                 dlg.ShowDialog();
             }
             finally
@@ -133,7 +134,7 @@ namespace LineProductionWPF
             {
                 if (!ReferenceEquals(line, _line) || !IsLoaded) return;   // the line changed again meanwhile
                 _pickerOpen = true;
-                try { new CheckerWindow(line) { Owner = this }.ShowDialog(); }
+                try { new CheckerWindow(line, _subAssyView) { Owner = this }.ShowDialog(); }
                 finally
                 {
                     _pickerOpen = false;
@@ -223,7 +224,7 @@ namespace LineProductionWPF
             ResetScanPanel();
             _lastRead = DateTime.MinValue;   // read right away
             UpdateCheckerText();
-            AskChecker();
+            _askCheckerPending = true;   // asked after the first read: it tells whether this is a Sub Assy line
             Tick();
         }
 
@@ -287,6 +288,13 @@ namespace LineProductionWPF
             }
 
             Render();
+
+            // the first read of this line / day is done (or failed): _lastRead is reset until that read has started
+            if (_askCheckerPending && !_reading && _lastRead != DateTime.MinValue)
+            {
+                _askCheckerPending = false;
+                AskChecker();
+            }
         }
 
         /// <summary>Midnight: a new day, a new schedule. Clears everything that belonged to yesterday.</summary>
@@ -296,7 +304,7 @@ namespace LineProductionWPF
             _date = DateTime.Today;
             _jobsRead = false;
             UpdateCheckerText();   // yesterday's Checker is no longer valid
-            AskChecker();
+            _askCheckerPending = true;
             _jobs = new List<KanbanJob>();
             _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
             _notes = new List<LineNote>();

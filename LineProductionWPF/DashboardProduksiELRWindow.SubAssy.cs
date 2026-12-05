@@ -20,6 +20,8 @@ namespace LineProductionWPF
             colHourlyPart.Header = codeHeader;
             colSchedulePart.Header = codeHeader;
             colBoxPart.Header = codeHeader;
+            tabTerima.Header = subAssy ? "Terima Rak" : "Terima Box / Pallet";
+            colBoxChecker.Header = AppSettings.RoleName(subAssy);
             colScheduleItemName.Visibility = subAssy ? Visibility.Visible : Visibility.Collapsed;
             txtScanTitle.Text = subAssy ? "SCAN ITEM CODE" : "SCAN BARCODE/QR";
 

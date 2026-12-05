@@ -95,7 +95,7 @@ namespace LineProductionWPF
             var root = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
             root.Children.Add(form);
             var bottom = new StackPanel { Margin = new Thickness(18, 0, 18, 0) };
-            bottom.Children.Add(new TextBlock { Text = "Checker: " + checker, Foreground = Brushes.DimGray });
+            bottom.Children.Add(new TextBlock { Text = AppSettings.RoleName(jobs.Any(j => j.IsSubAssy)) + ": " + checker, Foreground = Brushes.DimGray });
             bottom.Children.Add(_error);
             bottom.Children.Add(buttons);
             root.Children.Add(bottom);

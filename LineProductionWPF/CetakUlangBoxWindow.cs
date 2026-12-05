@@ -43,6 +43,7 @@ namespace LineProductionWPF
 
         private readonly string _lineId;
         private readonly bool _subAssyLine;      // opened from the Sub Assy view
+        private string BoxTabName => _subAssyLine ? "Terima Rak" : "Terima Box / Palet";
         private ComboBoxItem? _trialItem;        // hidden for Sub Assy boxes: they record no pcs, so no Trial
 
         // Boxes of today, newest first. Up in the serial field = one box older, Down = one box newer, past the newest = empty.
@@ -424,8 +425,8 @@ namespace LineProductionWPF
             {
                 _spInfo.Text = !stateReady ? StateProblem(hasQr)
                     : _state!.SparePart
-                        ? "Box ini SUDAH Spare Part.\nSaat dicetak, akan ditanya apakah tanda Spare Part dilepas (label tanpa \"SP\", baris di Terima Box / Palet tidak ungu lagi)."
-                        : "Box ini belum Spare Part.\nCetak ulang akan menjadikannya Spare Part: label diberi \"SP\" dan baris di Terima Box / Palet jadi ungu.";
+                        ? "Box ini SUDAH Spare Part.\nSaat dicetak, akan ditanya apakah tanda Spare Part dilepas (label tanpa \"SP\", baris di " + BoxTabName + " tidak ungu lagi)."
+                        : "Box ini belum Spare Part.\nCetak ulang akan menjadikannya Spare Part: label diberi \"SP\" dan baris di " + BoxTabName + " jadi ungu.";
             }
             if (isTrial)
             {
@@ -476,7 +477,7 @@ namespace LineProductionWPF
             string checker = AppSettings.Current.CheckerFor(_lineId);
             if (checker.Length == 0)
             {
-                ShowError("Nama Checker line ini belum diisi hari ini. Isi dulu lewat tombol Pengaturan di dashboard.");
+                ShowError("Nama " + AppSettings.RoleName(_subAssyLine) + " line ini belum diisi hari ini. Isi dulu lewat tombol Pengaturan di dashboard.");
                 return;
             }
 
@@ -508,7 +509,7 @@ namespace LineProductionWPF
                 {
                     string ask = box.SparePart
                         ? "Box " + box.BoxSerial + " sudah Spare Part.\n\nLepas tanda Spare Part?\nLabel dicetak ulang tanpa \"SP\"."
-                        : "Jadikan box " + box.BoxSerial + " Spare Part?\n\nLabel dicetak ulang dengan \"SP\" dan baris di Terima Box / Palet jadi ungu.";
+                        : "Jadikan box " + box.BoxSerial + " Spare Part?\n\nLabel dicetak ulang dengan \"SP\" dan baris di " + BoxTabName + " jadi ungu.";
                     if (MessageBox.Show(this, ask, "Spare Part", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                         return;
                     sparePart = !box.SparePart;
