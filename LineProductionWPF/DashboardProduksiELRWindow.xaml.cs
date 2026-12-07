@@ -199,7 +199,8 @@ namespace LineProductionWPF
             if (previousLine == null) ActivityLog.Add("Line", "Line dibuka: " + line.Name);
             else if (previousLine != line.Name) ActivityLog.Add("Line", "Line diganti: " + previousLine + " -> " + line.Name);
             string checkerNow = AppSettings.Current.CheckerFor(line.MapCode);
-            ActivityLog.Add("Checker", "Checker: " + (checkerNow.Length > 0 ? checkerNow : "(belum diisi)") + " (" + line.Name + ")");
+            string role = AppSettings.RoleName(_subAssyView);
+            ActivityLog.Add(role, role + ": " + (checkerNow.Length > 0 ? checkerNow : "(belum diisi)") + " (" + line.Name + ")");
             _line = line;
             _current = null;   // the new line's running job is logged as "Job aktif", not as a change from the old line's job
             _date = DateTime.Today;

@@ -176,7 +176,7 @@ namespace LineProductionWPF
             }
 
             AppSettings st = AppSettings.Current;
-            if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name);
+            if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name, _role == AppSettings.RoleName(true));
             st.PrinterName = SelectedPrinter();
             st.EspPort = _cbPort.SelectedItem as string ?? "";
             st.EspBaud = _cbBaud.SelectedItem is int b ? b : 115200;

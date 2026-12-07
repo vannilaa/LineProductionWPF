@@ -11,7 +11,7 @@ namespace LineProductionWPF
         /// does not know that barcode.
         /// </summary>
         private static string SubAssyApply(string barcodeColumn) =>
-            "OUTER APPLY (SELECT TOP (1) x.item_code, x.model, x.position, x.part, x.item_name, x.qty_per_box, x.target_per_jam " +
+            "OUTER APPLY (SELECT TOP (1) x.item_code, x.model, x.position, x.part, x.item_name, x.qty_per_box, x.target_per_jam, x.note " +
             "             FROM dbo.product_sub_assy x WHERE p.barcode IS NULL AND x.item_code = " + barcodeColumn + ") sa ";
 
         /// <summary>

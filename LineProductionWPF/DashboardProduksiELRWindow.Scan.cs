@@ -133,7 +133,7 @@ namespace LineProductionWPF
                 }
 
                 _scanVersion++;
-                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(Checker belum diisi)"));
+                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)"));
                 _lastRead = DateTime.MinValue;   // refresh the actual production count right away
 
                 // A box was just closed in the database: print its label now, even if the operator switched job

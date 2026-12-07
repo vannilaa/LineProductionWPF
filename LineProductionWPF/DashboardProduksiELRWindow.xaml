@@ -348,11 +348,16 @@
                         <Image x:Name="imgCustomerLogo" Grid.Column="0" Visibility="Collapsed"
                            MaxWidth="72" MaxHeight="56" Stretch="Uniform" Margin="0,0,10,0"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock x:Name="txtCustomer" Grid.Column="1" Text="CUSTOMER"
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="txtCustomer" Text="CUSTOMER"
                                FontSize="18" FontWeight="Bold" Foreground="#374151"
                                TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                LineHeight="22" LineStackingStrategy="BlockLineHeight" MaxHeight="66"
                                VerticalAlignment="Center"/>
+                            <!-- Sub Assy: product_sub_assy.note under the item name -->
+                            <TextBlock x:Name="txtNote" Visibility="Collapsed" FontSize="15" FontWeight="SemiBold" Foreground="#6B7280"
+                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40"/>
+                        </StackPanel>
                     </Grid>
 
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
@@ -949,6 +954,9 @@
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Line">
                                                     <Setter Property="Foreground" Value="#1D4ED8"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="Operator">
+                                                    <Setter Property="Foreground" Value="#0F766E"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Kind}" Value="Checker">
                                                     <Setter Property="Foreground" Value="#0F766E"/>

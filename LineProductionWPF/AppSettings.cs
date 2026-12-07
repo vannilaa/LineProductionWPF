@@ -44,15 +44,16 @@ namespace LineProductionWPF
 
         /// <summary>Sets today's Checker of this line (call <see cref="Save"/> after).</summary>
         /// Writes "Checker diisi" / "Checker diganti" to the Log Activity tab when the name changes.
-        public void SetChecker(string lineId, string name, string? lineName = null)
+        public void SetChecker(string lineId, string name, string? lineName = null, bool subAssy = false)
         {
             string before = CheckerFor(lineId);
             string after = CapitalizeName(name);
             LineCheckers[lineId] = new CheckerEntry { Name = after, Date = Today };
             string where = string.IsNullOrWhiteSpace(lineName) ? "" : " (" + lineName + ")";
-            if (before.Length == 0) ActivityLog.Add("Checker", "Checker diisi: " + after + where);
+            string role = RoleName(subAssy);
+            if (before.Length == 0) ActivityLog.Add(role, role + " diisi: " + after + where);
             else if (!string.Equals(before, after, StringComparison.Ordinal))
-                ActivityLog.Add("Checker", "Checker diganti: " + before + " -> " + after + where);
+                ActivityLog.Add(role, role + " diganti: " + before + " -> " + after + where);
         }
 
         /// <summary>What the screens call the person on duty: "Operator" on Sub Assy, "Checker" elsewhere (same saved name).</summary>

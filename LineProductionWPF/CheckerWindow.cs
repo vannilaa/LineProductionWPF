@@ -66,7 +66,7 @@ namespace LineProductionWPF
                 _txt.Focus();
                 return;
             }
-            AppSettings.Current.SetChecker(_lineId, name, _lineName);
+            AppSettings.Current.SetChecker(_lineId, name, _lineName, _role == AppSettings.RoleName(true));
             AppSettings.Save();
             DialogResult = true;
         }

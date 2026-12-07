@@ -71,7 +71,7 @@ namespace LineProductionWPF
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
                 "       it.version, COALESCE(p.model, sa.model), it.added_at, it.start_time, COALESCE(p.product_name, sa.item_name), ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part, " +
-                "       CAST(CASE WHEN sa.item_code IS NULL THEN 0 ELSE 1 END AS BIT) " +
+                "       CAST(CASE WHEN sa.item_code IS NULL THEN 0 ELSE 1 END AS BIT), sa.note " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 SubAssyApply("it.barcode") +
@@ -124,7 +124,8 @@ namespace LineProductionWPF
                     QrModelPartNumber = Convert.ToBoolean(r.GetValue(26)),
                     CetakBox = Convert.ToBoolean(r.GetValue(27)),
                     IsSparePart = Convert.ToBoolean(r.GetValue(28)),
-                    IsSubAssy = r.GetBoolean(29)
+                    IsSubAssy = r.GetBoolean(29),
+                    Note = r.IsDBNull(30) ? "" : r.GetString(30).Trim()
                 });
             }
             return list;

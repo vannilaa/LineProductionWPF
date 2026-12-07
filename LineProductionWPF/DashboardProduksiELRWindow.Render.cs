@@ -67,6 +67,9 @@ namespace LineProductionWPF
             bool subAssy = _current?.IsSubAssy ?? _jobs.Any(j => j.IsSubAssy);
             ApplySubAssyView(subAssy);
             UpdateCustomer(subAssy ? _current?.ProductName : _current?.Customer);
+            string note = subAssy ? _current?.Note ?? "" : "";
+            txtNote.Text = note;
+            txtNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             PartNomor.Text = _current?.PartNumber
                              ?? (_line != null && _jobsRead && _jobs.Count == 0 ? "TIDAK ADA JADWAL HARI INI" : "-");
             SizeHeaderColumns();   // keeps the buttons and the clock on screen

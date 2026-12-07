@@ -35,6 +35,7 @@ namespace LineProductionWPF
         public string Customer { get; set; } = "";   // product.customer, e.g. "PT. ASTRA DAIHATSU MOTOR"
         public string ProductName { get; set; } = "";  // product.product_name, e.g. "Belt Assy, RR No.2 Seat, Outer LH"
         public bool QrModelPartNumber { get; set; }    // product.qr_model_part_number
+        public string Note { get; set; } = "";         // product_sub_assy.note (Sub Assy only), shown under the item name in the header
         public bool IsSubAssy { get; set; }            // from product_sub_assy: PartNumber = item code, ProductName = item name
 
         public bool IsComplete => Jumlah > 0 && Discan >= Jumlah;
