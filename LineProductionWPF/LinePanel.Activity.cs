@@ -67,8 +67,11 @@ namespace LineProductionWPF
         private string By(string? lineId)
         {
             string checker = lineId != null ? AppSettings.Current.CheckerFor(lineId) : "";
-            return " oleh " + (checker.Length > 0 ? checker : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)");
+            return " oleh " + (checker.Length > 0 ? checker : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)") + LineTag();
         }
+
+        // " [LOCKING CLUTCH #02]": the Log Activity is shared by all panels of a container, so each entry names its line
+        private string LineTag() => _containerMode && _line != null ? " [" + _line.Name + "]" : "";
 
         private static string JobText(KanbanJob job) =>
             job.PartNumber + " " + job.Model + " " + job.PosisiPart + " (baris " + job.Urutan + ")";

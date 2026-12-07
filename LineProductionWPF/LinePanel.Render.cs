@@ -72,14 +72,20 @@ namespace LineProductionWPF
             txtNote.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             PartNomor.Text = _current?.PartNumber
                              ?? (_line != null && _jobsRead && _jobs.Count == 0 ? "TIDAK ADA JADWAL HARI INI" : "-");
-            SizeHeaderColumns();   // keeps the buttons and the clock on screen
-            Posisi.Text = _current == null || string.IsNullOrWhiteSpace(_current.Posisi) ? "-" : _current.Posisi;
-            PartHeader.Text = _current == null || string.IsNullOrWhiteSpace(_current.Part) ? "-" : _current.Part;
-            Model.Text = _current == null || string.IsNullOrWhiteSpace(_current.Model) ? "-" : _current.Model;
+            // An empty value is left out (no "-"): posisi, part, model and job no only show when the job has them.
+            string posisi = (_current?.Posisi ?? "").Trim(), part = (_current?.Part ?? "").Trim(), model = (_current?.Model ?? "").Trim();
+            Posisi.Text = posisi;
+            Posisi.Visibility = posisi.Length > 0 && posisi != "-" ? Visibility.Visible : Visibility.Collapsed;
+            PartHeader.Text = part;
+            PartHeader.Visibility = part.Length > 0 && part != "-" ? Visibility.Visible : Visibility.Collapsed;
+            _hasPosisiPart = Posisi.Visibility == Visibility.Visible || PartHeader.Visibility == Visibility.Visible;
+            Model.Text = model;
+            Model.Visibility = model.Length > 0 && model != "-" ? Visibility.Visible : Visibility.Collapsed;
             bool hasJobNo = _current != null && !string.IsNullOrWhiteSpace(_current.JobNo) && _current.JobNo != "-";
             JobNo.Text = hasJobNo ? _current!.JobNo : "";
             JobNo.Visibility = hasJobNo ? Visibility.Visible : Visibility.Collapsed;
-            HeaderJobSeparator.Visibility = hasJobNo ? Visibility.Visible : Visibility.Collapsed;
+            HeaderJobSeparator.Visibility = hasJobNo && Model.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            SizeHeaderColumns();   // keeps the buttons and the clock on screen
 
             txtTarget.Text = n.TargetJob.ToString();
             txtTargetJam.Text = n.TargetDay.ToString();
@@ -108,8 +114,8 @@ namespace LineProductionWPF
                     ActivityLog.Add("Job", "Job selesai: " + JobText(done) + ", " + done.Discan + "/" + done.Jumlah + By());
             }
             if (n.Current == null) return;
-            if (n.AllDone) ActivityLog.Add("Job", "Semua job hari ini selesai");
-            else ActivityLog.Add("Job", (previous == null ? "Job aktif: " : "Job mulai: ") + JobText(n.Current) + ", " + n.Current.Discan + "/" + n.Current.Jumlah);
+            if (n.AllDone) ActivityLog.Add("Job", "Semua job hari ini selesai" + LineTag());
+            else ActivityLog.Add("Job", (previous == null ? "Job aktif: " : "Job mulai: ") + JobText(n.Current) + ", " + n.Current.Discan + "/" + n.Current.Jumlah + LineTag());
         }
 
         // Per-hour table: same rows as last time (only the numbers changed) = keep the rows so the scroll position stays.
@@ -209,7 +215,7 @@ namespace LineProductionWPF
         private void ApplyFit(Size host)
         {
             if (host.Width <= 0 || host.Height <= 0) return;
-            double s = Math.Max(_minScale, Math.Min(host.Width / DesignWidth, host.Height / DesignHeight));
+            double s = Math.Max(_minScale, Math.Min(host.Width / _designWidth, host.Height / _designHeight));
             scale.ScaleX = scale.ScaleY = s;
             rootGrid.Width = host.Width / s;
             rootGrid.Height = host.Height / s;

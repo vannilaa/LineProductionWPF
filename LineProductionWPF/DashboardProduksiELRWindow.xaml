@@ -11,20 +11,31 @@
          queue and timers, and scales itself to the size of its cell. -->
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid x:Name="gridPanels" Grid.Row="0">
+        <!-- Container only: the one date and time of all panels -->
+        <Border x:Name="bdHostTop" Grid.Row="0" Visibility="Collapsed" Background="White" Padding="14,3">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <TextBlock x:Name="txtHostDate" FontSize="20" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <TextBlock x:Name="txtHostTime" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <Grid x:Name="gridPanels" Grid.Row="1">
             <local:LinePanel x:Name="mainPanel"/>
         </Grid>
 
-        <!-- Container only: the one scan box. "[map_code];[item code]" goes to the panel of that line. -->
-        <Border x:Name="bdHostScan" Grid.Row="1" Visibility="Collapsed" Background="White" Padding="14,6">
+        <!-- Container only: the one scan box (the code is LINE;ITEM CODE, but the operator just scans), the result of the last
+             scan, and the buttons of the logs that are the same for every panel. -->
+        <Border x:Name="bdHostScan" Grid.Row="2" Visibility="Collapsed" Background="White" Padding="14,6">
             <DockPanel>
-                <TextBlock Text="SCAN  (LINE;ITEM CODE)" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0" DockPanel.Dock="Left"/>
-                <TextBlock x:Name="txtHostStatus" FontSize="14" VerticalAlignment="Center" Margin="16,0,0,0" DockPanel.Dock="Right"
-                           TextWrapping="Wrap" MaxWidth="560"/>
+                <Button x:Name="btnLogEsp" DockPanel.Dock="Right" Content="Log ESP" Focusable="False" FontSize="16" Padding="14,6" Margin="8,0,0,0" Click="btnLogEsp_Click"/>
+                <Button x:Name="btnLogActivity" DockPanel.Dock="Right" Content="Log Activity" Focusable="False" FontSize="16" Padding="14,6" Margin="16,0,0,0" Click="btnLogActivity_Click"/>
+                <TextBlock x:Name="txtHostStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Margin="16,0,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxWidth="520" MaxHeight="48"/>
                 <TextBox x:Name="txtHostScan" FontSize="22" Height="38" VerticalContentAlignment="Center"
                          PreviewKeyDown="txtHostScan_KeyDown" LostKeyboardFocus="txtHostScan_LostKeyboardFocus"/>
             </DockPanel>

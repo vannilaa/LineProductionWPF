@@ -55,6 +55,7 @@ namespace LineProductionWPF
         private string _scanHistoryDraft = "";
         private bool _pickerOpen;
         private static bool _openedLogged;   // "Aplikasi dibuka" once, not once per panel
+        private bool _containerMode;       // this panel is one of several (the host has the scan box, the clock and the log buttons)
         private bool _started;               // Panel_Loaded ran (a panel can be loaded again when it is moved)
         private double _minScale = 0.7;
         private bool _askCheckerPending;   // ask the Checker / Operator once the line's first read is done
@@ -94,6 +95,8 @@ namespace LineProductionWPF
                 _clearListTimer.Stop();
                 _scans.Clear();
             };
+
+            _flashTimer.Tick += (s, e) => { _flashTimer.Stop(); bdFlash.Visibility = Visibility.Collapsed; };
 
             _clockTimer.Interval = TimeSpan.FromSeconds(1);
             _clockTimer.Tick += (s, e) => Tick();
@@ -421,7 +424,7 @@ namespace LineProductionWPF
         // The layout is designed for 1366 x 768. The whole UI is scaled by min(width/1366, height/768) (never below MinScale),
         // and rootGrid is given the window size divided by that scale, so the * rows/columns absorb the spare space
         // on the other axis instead of leaving black bars.
-        private const double DesignWidth = 1366, DesignHeight = 768;
+        private double _designWidth = 1366, _designHeight = 768;   // the layout is designed for 1366 x 768; a container panel is laid out smaller so its text stays bigger
 
         private async void Panel_Loaded(object sender, RoutedEventArgs e)
         {
@@ -451,6 +454,9 @@ namespace LineProductionWPF
         public SerialMonitorView EspMonitor => serialMonitor;
         public event Action<int, int?>? EspButton;
         public event Action? ContainerRequested;
+        public event Action? BackToSingleRequested;
+        /// <summary>A scan (or ESP button) was handled or refused: line name, short text, ok. The container shows it under the scan box.</summary>
+        public event Action<string, string, bool>? ScanReported;
         public event Action? LineChanged;
 
         public string? LineMapCode => _line?.MapCode;
@@ -465,11 +471,58 @@ namespace LineProductionWPF
         /// <summary>Container on: this panel's own scan box is hidden (the host has one for all) and the panel may scale smaller.</summary>
         public void SetContainerMode(bool on)
         {
+            _containerMode = on;
             _minScale = on ? 0.25 : 0.7;
+            _designWidth = on ? 960 : 1366;     // smaller design size = bigger scale = bigger text in the cell
+            _designHeight = on ? 540 : 768;
             Visibility box = on ? Visibility.Collapsed : Visibility.Visible;
             txtScan.Visibility = box;
             txtScanTitle.Visibility = box;
+            pnlClock.Visibility = box;          // the container shows one date / time on top
+            // the logs are the same for every panel: the container has buttons for them under the scan box
+            tabActivity.Visibility = box;
+            tabSerial.Visibility = box;
+            if (on && tabMain.SelectedItem is TabItem { Visibility: not Visibility.Visible }) tabMain.SelectedIndex = 0;
+            UpdateHeaderButtons();
             ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
+        }
+
+        // ---------- flash + report (container) ----------
+        private readonly DispatcherTimer _flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+
+        /// <summary>A green (ok) or red frame around this panel for a moment, and the text for the host's line under the scan box.</summary>
+        private void ReportScan(bool ok, string message)
+        {
+            if (_containerMode)
+            {
+                bdFlash.BorderBrush = ok ? Brushes.LimeGreen : Brushes.Red;
+                bdFlash.Visibility = Visibility.Visible;
+                _flashTimer.Stop();
+                _flashTimer.Start();
+            }
+            ScanReported?.Invoke(_line?.Name ?? "", message, ok);
+        }
+
+        /// <summary>The Log ESP window of the container: the serial monitor moves into it and back into its tab afterwards.</summary>
+        public void ShowSerialWindow(Window owner)
+        {
+            tabSerial.Content = null;
+            var window = new Window
+            {
+                Title = "Log ESP",
+                Owner = owner,
+                Width = 980,
+                Height = 640,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new Border { Padding = new Thickness(10), Child = serialMonitor }
+            };
+            try { window.ShowDialog(); }
+            finally
+            {
+                ((Border)window.Content).Child = null;
+                window.Content = null;
+                tabSerial.Content = serialMonitor;
+            }
         }
 
         /// <summary>The host window calls this when it is activated: the scan box gets the focus back.</summary>

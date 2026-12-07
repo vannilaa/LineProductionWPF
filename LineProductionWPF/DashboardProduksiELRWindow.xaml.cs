@@ -32,6 +32,7 @@ namespace LineProductionWPF
         private List<KanbanLine> _allLines = new List<KanbanLine>();
 
         private bool ContainerOn => _slots.Count > 1;
+        private readonly DispatcherTimer _hostClock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private bool _restoring;   // the saved layout is being rebuilt: do not overwrite it halfway
 
         public DashboardProduksiELRWindow()
@@ -48,6 +49,9 @@ namespace LineProductionWPF
             mainPanel.ContainerRequested += MainPanel_ContainerRequested;
             mainPanel.EspButton += MainPanel_EspButton;
             mainPanel.LineChanged += SaveLayout;
+            mainPanel.BackToSingleRequested += () => SetCount(1);
+            mainPanel.ScanReported += HostScanReported;
+            _hostClock.Tick += (s, e) => UpdateHostClock();
             Loaded += async (s, e) => await RestoreLayout();
         }
 
@@ -102,7 +106,9 @@ namespace LineProductionWPF
             }
 
             bool container = count > 1;
-            bdHostScan.Visibility = container ? Visibility.Visible : Visibility.Collapsed;
+            bdHostScan.Visibility = bdHostTop.Visibility = container ? Visibility.Visible : Visibility.Collapsed;
+            if (container) { UpdateHostClock(); _hostClock.Start(); }
+            else _hostClock.Stop();
             foreach (Slot slot in _slots)
             {
                 slot.Panel.SetContainerMode(container);
@@ -140,6 +146,7 @@ namespace LineProductionWPF
 
             var slot = new Slot { Panel = panel, Cell = cell, Overlay = overlay, Choices = choices };
             panel.LineChanged += () => { SaveLayout(); _ = RefreshPickers(); };
+            panel.ScanReported += HostScanReported;
             _slots.Add(slot);
             _layout.Children.Add(cell);
         }
@@ -251,14 +258,13 @@ namespace LineProductionWPF
         {
             string? error = null;
             if (!SchedulerDb.TryParseLineScan(code, out string mapCode, out string itemCode))
-                error = "Kode harus LINE;ITEM CODE (contoh HOUSING01;SWA25001-00). Kode item saja ditolak karena dua line bisa punya item yang sama.";
+                error = "Kode tanpa nama line tidak bisa dipakai di layar Container.";
             else
             {
                 Slot? slot = _slots.FirstOrDefault(s => string.Equals(s.Panel.LineMapCode, mapCode, StringComparison.OrdinalIgnoreCase));
                 if (slot == null) error = "Line " + LineNameOf(mapCode) + " tidak ada di layar.";
                 else
                 {
-                    SetHostStatus("", false);
                     slot.Panel.ScanFromHost(itemCode);
                     return;
                 }
@@ -281,7 +287,31 @@ namespace LineProductionWPF
         private void SetHostStatus(string text, bool warning)
         {
             txtHostStatus.Text = text;
-            txtHostStatus.Foreground = warning ? Brushes.Firebrick : Brushes.DimGray;
+            txtHostStatus.Foreground = warning ? Brushes.Firebrick : Brushes.ForestGreen;
+        }
+
+        // ---------- clock, result of the last scan, logs ----------
+        private void UpdateHostClock()
+        {
+            DateTime now = DateTime.Now;
+            txtHostDate.Text = now.ToString("dd MMMM yyyy", CultureInfo.InvariantCulture);
+            txtHostTime.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The panel handled or refused a scan / button: "LINE · text" under the scan box, green or red.</summary>
+        private void HostScanReported(string line, string message, bool ok) =>
+            SetHostStatus((line.Length > 0 ? line + " · " : "") + message, !ok);
+
+        private void btnLogActivity_Click(object sender, RoutedEventArgs e)
+        {
+            try { new ActivityLogWindow { Owner = this }.ShowDialog(); }
+            finally { FocusScanBox(); }
+        }
+
+        private void btnLogEsp_Click(object sender, RoutedEventArgs e)
+        {
+            try { mainPanel.ShowSerialWindow(this); }
+            finally { FocusScanBox(); }
         }
 
         // ---------- window ----------

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace LineProductionWPF
 {
@@ -10,6 +11,7 @@ namespace LineProductionWPF
     public partial class LinePanel
     {
         private bool _subAssyView;
+        private bool _hasPosisiPart;   // the current job has a posisi or a part: otherwise that header column is left out
 
         private void ApplySubAssyView(bool subAssy)
         {
@@ -27,12 +29,19 @@ namespace LineProductionWPF
 
             Visibility normal = subAssy ? Visibility.Collapsed : Visibility.Visible;
             Visibility minimal = subAssy ? Visibility.Visible : Visibility.Collapsed;
-            foreach (UIElement element in new UIElement[] { gridKpi, bdFooter, bdScanCount, lstScans, bdBoxCount, bdTrialLegend, txtTrialLegend })
+            foreach (UIElement element in new UIElement[] { gridKpi, bdFooter, bdScanCount, lstScans, bdBoxCount, bdTrialLegend, txtTrialLegend, btnPause })
                 element.Visibility = normal;
             foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, txtOperator, btnSettingsSub, btnKeluarSub, btnContainer })
                 element.Visibility = minimal;
 
             if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // only the main panel closes the app / sets the layout
+            if (subAssy && _tracker.IsPaused)
+            {
+                // Sub Assy has no pace counter and no Jeda button: a pause left over from another line must not stop it
+                _tracker.Resume(DateTime.Now);
+                UpdatePauseButton();
+            }
+            UpdateHeaderButtons();
 
             // Scan box: on top for normal products, at the bottom (under the cards) for Sub Assy.
             Grid.SetRow(txtScanTitle, subAssy ? 8 : 0);
@@ -46,6 +55,11 @@ namespace LineProductionWPF
         }
 
         private void btnContainer_Click(object sender, RoutedEventArgs e) => ContainerRequested?.Invoke();
+        private void btnBack1Line_Click(object sender, RoutedEventArgs e) => BackToSingleRequested?.Invoke();
+
+        /// <summary>"1 Line" (back from the container) shows on panel 1 of a Sub Assy container only.</summary>
+        private void UpdateHeaderButtons() =>
+            btnBack1Line.Visibility = _subAssyView && _containerMode && !IsSecondary ? Visibility.Visible : Visibility.Collapsed;
 
         // Sub Assy has two more header items (Pengaturan, KELUAR, checker), so the line name is smaller and wraps sooner.
         private void ApplySubAssyHeader(bool subAssy)
@@ -67,23 +81,38 @@ namespace LineProductionWPF
             bool hasJob = _current != null;
             // no job: the long "TIDAK ADA JADWAL HARI INI" title needs the room of the posisi / customer columns
             colCode.Width = _subAssyView ? new GridLength(1.4, GridUnitType.Star) : GridLength.Auto;
-            colPosisi.Width = !hasJob ? new GridLength(0)
+            colPosisi.Width = !_hasPosisiPart ? new GridLength(0)
                 : _subAssyView ? new GridLength(0.8, GridUnitType.Star) : new GridLength(150);
             colCustomer.MinWidth = !hasJob || _subAssyView ? 0 : 170;
         }
 
         /// <summary>
-        /// The two Sub Assy cards, in boxes: the current job (schedule row) and the whole day. A row's actual boxes come from
+        /// The Sub Assy box card, in boxes: the current job (schedule row) and the whole day. A row's actual boxes come from
         /// the pieces counted for that row, so rows with the same item code are not counted twice; a part-filled last box is one.
+        /// Colour: green = the job is finished (title SELESAI when every job of the day is), red = it runs late (the same
+        /// "Selisih" as the table), blue = on its way.
         /// </summary>
         private void UpdateSubAssyCards()
         {
             static int DoneBoxes(KanbanJob job) => job.QtyPerBox > 0 ? (job.Discan + job.QtyPerBox - 1) / job.QtyPerBox : 0;
 
-            txtSubTargetJob.Text = (_current?.BoxesRequired ?? 0).ToString(CultureInfo.InvariantCulture);
+            int required = _current?.BoxesRequired ?? 0;
+            int done = _current == null ? 0 : DoneBoxes(_current);
+            txtSubTargetJob.Text = required.ToString(CultureInfo.InvariantCulture);
             txtSubTargetDay.Text = _jobs.Sum(j => j.BoxesRequired).ToString(CultureInfo.InvariantCulture);
-            txtSubActualJob.Text = (_current == null ? 0 : DoneBoxes(_current)).ToString(CultureInfo.InvariantCulture);
+            txtSubActualJob.Text = done.ToString(CultureInfo.InvariantCulture);
             txtSubActualDay.Text = _jobs.Sum(DoneBoxes).ToString(CultureInfo.InvariantCulture);
+            barSubBox.Value = required > 0 ? Math.Min(1.0, done / (double)required) : 0;
+
+            bool allDone = _jobs.Count > 0 && _jobs.All(j => j.IsComplete);
+            bool jobDone = _current != null && (_current.IsComplete || (required > 0 && done >= required));
+            bool late = !jobDone && (_current?.DiffMinutes ?? 0) > 0;
+            string color = jobDone || allDone ? "#16A34A" : late ? "#DC2626" : "#0800FF";
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            bdSubTitle.Background = brush;
+            txtSubActualJob.Foreground = brush;
+            barSubBox.Foreground = brush;
+            txtSubTitle.Text = allDone ? "SELESAI" : jobDone ? "JOB SELESAI" : late ? "TERLAMBAT" : "BOX  ACTUAL / TARGET";
         }
     }
 }

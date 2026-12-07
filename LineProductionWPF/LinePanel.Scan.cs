@@ -73,13 +73,14 @@ namespace LineProductionWPF
             DateTime now = DateTime.Now;
             if ((sequence.HasValue && sequence == _lastPressSequence) || (now - _lastPressAt).TotalSeconds < ButtonRepeatSeconds)
             {
-                ActivityLog.Add("Info", _line.Name + ": tombol diabaikan (tekan ulang terlalu cepat)" + By());
+                ActivityLog.Add("Info", "Tombol diabaikan (tekan ulang terlalu cepat)" + By());
+                ReportScan(false, "Tombol diabaikan (tekan ulang terlalu cepat)");
                 return;
             }
             _lastPressSequence = sequence;
             _lastPressAt = now;
 
-            ActivityLog.Add("Info", _line.Name + ": tombol ditekan" + By());
+            ActivityLog.Add("Info", "Tombol ditekan" + By());
             ProcessScan(_current.Barcode);
         }
 
@@ -180,7 +181,7 @@ namespace LineProductionWPF
                 }
 
                 _scanVersion++;
-                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)"));
+                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)") + LineTag());
                 _lastRead = DateTime.MinValue;   // refresh the actual production count right away
 
                 // A box was just closed in the database: print its label now, even if the operator switched job
@@ -294,6 +295,8 @@ namespace LineProductionWPF
                         ? result.Message + "  —  Label tercetak, tapi riwayat cetak gagal disimpan: " + printLogError
                         : result.Message;
                 UpdateScanCounters();
+                ReportScan(!labelMissing, (string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber)
+                    + " · box " + result.BoxSerial + (labelMissing ? " · LABEL BELUM TERCETAK" : ""));
             }
             catch (Exception ex)
             {
@@ -310,6 +313,7 @@ namespace LineProductionWPF
         // next characters keep going to the scan box. A new warning replaces the previous one.
         private void ShowScanPopup(string message, string serial, ScanOutcome outcome)
         {
+            ReportScan(false, message);
             bool unknownSerial = outcome == ScanOutcome.NotFound;
             Brush accent = unknownSerial ? Brushes.DarkOrange : Brushes.Firebrick;
 
