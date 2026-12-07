@@ -68,6 +68,21 @@ namespace LineProductionWPF
             code = code.Trim();
             if (code.Length == 0 || _current == null || _line == null) return;
 
+            // Sub Assy: "[map_code];[item_code]". The line must be this one; the rest of the scan path sees the item code only.
+            if (_current.IsSubAssy && SchedulerDb.TryParseLineScan(code, out string scanLine, out string scanItem))
+            {
+                if (!string.Equals(scanLine, _line.MapCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    string message = "PERINGATAN: kode ini untuk line " + scanLine + ", bukan line " + _line.MapCode + " (" + _line.Name + ").";
+                    txtStatus.Text = message;
+                    ActivityLog.Add("Ditolak", code + ": " + message + By(_line.MapCode));
+                    ShowScanPopup(message, code, ScanOutcome.WrongJob);
+                    System.Media.SystemSounds.Beep.Play();
+                    return;
+                }
+                code = scanItem;
+            }
+
             _scanQueue.Enqueue(new PendingScan(_line, _current, _date, code));
             if (!_scanBusy) _ = DrainScanQueue();
         }

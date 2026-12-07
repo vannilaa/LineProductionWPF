@@ -26,6 +26,21 @@ namespace LineProductionWPF
             "                   FROM dbo.box_sub_assy b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code AND b.barcode = it.barcode) x " +
             "             WHERE x.start_no >= it.first_off AND (x.start_no < it.first_off + it.jumlah OR it.occurrence = it.same_rows)) bx ";
 
+        /// <summary>
+        /// Sub Assy scan with its line: "[map_code];[item_code]" (exactly 2 non-empty parts; the full-width semicolon of some
+        /// scanner layouts counts too). Two lines can run the same item code, so the line says where the box goes. A plain item
+        /// code (no separator) stays valid in the single-line window. Manual entries have 3 parts and never match here.
+        /// </summary>
+        public static bool TryParseLineScan(string? code, out string mapCode, out string itemCode)
+        {
+            mapCode = itemCode = "";
+            string[] parts = (code ?? "").Replace('\uFF1B', ';').Split(';');
+            if (parts.Length != 2) return false;
+            mapCode = parts[0].Trim();
+            itemCode = parts[1].Trim();
+            return mapCode.Length > 0 && itemCode.Length > 0;
+        }
+
         /// <summary>The 5 digits after the 3 letters of an item code (SWA23001-00 = 23001); a code of another shape is used whole.</summary>
         private static string BoxCode(string itemCode)
         {
