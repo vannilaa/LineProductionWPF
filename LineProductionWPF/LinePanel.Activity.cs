@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace LineProductionWPF
 {
     // "Log Activity" tab: newest line at the bottom; the list follows the bottom unless the user scrolled up.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         private ScrollViewer? _activityScroll;
         private bool _activityAtBottom = true;

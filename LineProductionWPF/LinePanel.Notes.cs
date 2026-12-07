@@ -3,7 +3,7 @@ using System.Windows;
 namespace LineProductionWPF
 {
     // Catatan/Kendala: the header button and the two per-Jam columns (Catatan/Kendala | Countermeasure).
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         private void btnCatatan_Click(object sender, RoutedEventArgs e)
         {
@@ -16,7 +16,7 @@ namespace LineProductionWPF
             _pickerOpen = true;
             try
             {
-                var dlg = new LineNoteWindow(_date, _line, _jobs, _current) { Owner = this };
+                var dlg = new LineNoteWindow(_date, _line, _jobs, _current) { Owner = Window.GetWindow(this) };
                 dlg.ShowDialog();
                 if (dlg.Saved) _lastRead = DateTime.MinValue;   // re-read now so the per-Jam table shows the new note
             }

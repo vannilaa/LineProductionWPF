@@ -21,6 +21,14 @@
             <CheckBox x:Name="chkAutoscroll" Content="Autoscroll" Focusable="False" IsChecked="True"
                       VerticalAlignment="Center" Margin="0,0,12,0"/>
             <Button x:Name="btnClear" Content="Bersihkan" Focusable="False" Padding="8,2" Click="btnClear_Click"/>
+            <!-- Virtual ESP: sends "BTN_n counter" through the normal receive path, so the buttons can be tested without hardware -->
+            <TextBlock Text="Simulasi ESP:" VerticalAlignment="Center" Margin="24,0,6,0" Foreground="#6B7280"/>
+            <Button Content="Tombol 1" Tag="1" Focusable="False" Padding="8,2" Margin="0,0,4,0" Click="btnSimulate_Click"/>
+            <Button Content="Tombol 2" Tag="2" Focusable="False" Padding="8,2" Margin="0,0,4,0" Click="btnSimulate_Click"/>
+            <Button Content="Tombol 3" Tag="3" Focusable="False" Padding="8,2" Margin="0,0,4,0" Click="btnSimulate_Click"/>
+            <Button Content="Tombol 4" Tag="4" Focusable="False" Padding="8,2" Margin="0,0,4,0" Click="btnSimulate_Click"/>
+            <Button Content="Kirim ulang terakhir" Tag="0" Focusable="False" Padding="8,2" Click="btnSimulate_Click"
+                    ToolTip="Mengirim nomor tekan yang sama lagi (tes pencegah dobel)"/>
         </WrapPanel>
 
         <TextBox x:Name="txtLog" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="14"

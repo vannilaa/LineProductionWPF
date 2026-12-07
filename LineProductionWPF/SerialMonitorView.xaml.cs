@@ -28,8 +28,8 @@ namespace LineProductionWPF
         // USB-serial adapters can be unplugged without any event: check now and then that the port still exists.
         private readonly DispatcherTimer _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
 
-        /// <summary>A button of the ESP was pressed: its letter (upper case) and the press counter (null when the ESP sends none).</summary>
-        public event Action<char, int?>? ButtonPressed;
+        /// <summary>A button of the ESP was pressed: its slot number (1, 2, ...) and the press counter (null when the ESP sends none).</summary>
+        public event Action<int, int?>? ButtonPressed;
         private readonly StringBuilder _rx = new StringBuilder();   // text received since the last line end
 
         public SerialMonitorView()
@@ -144,10 +144,10 @@ namespace LineProductionWPF
         }
 
         // ---------------- receive ----------------
-        // Sub Assy push buttons (one ESP, one COM port, one button per line): a press is one text line "BTN A" or "BTN A 17"
-        // (17 = press counter, so a resent line is not counted twice). Complete lines are raised as ButtonPressed; any other text
-        // (boot messages, noise) is only shown in the log. What a press does is decided by the dashboard (Sub Assy only).
-        // Still open: the container host maps A = slot 1, B = slot 2, ... (today one line = A).
+        // Sub Assy push buttons (one ESP, one COM port, one button per line slot): a press is one text line "BTN_1" or "BTN_1 17"
+        // (the number after it = press counter, so a resent line is not counted twice; "BTN 1" and "button_1" work too).
+        // Complete lines are raised as ButtonPressed(slot, counter); any other text (boot messages, noise) is only shown in the
+        // log. Slot 1 = the first panel of the Container, slot 2 = the second, ... What a press does is decided by the host.
 
         private void Port_DataReceived(object sender, SerialDataReceivedEventArgs e)
         {
@@ -176,25 +176,47 @@ namespace LineProductionWPF
                 }
                 string line = _rx.ToString().Trim();
                 _rx.Clear();
-                if (TryParseButton(line, out char button, out int? sequence)) ButtonPressed?.Invoke(button, sequence);
+                if (TryParseButton(line, out int button, out int? sequence)) ButtonPressed?.Invoke(button, sequence);
             }
         }
 
-        /// <summary>"BTN A" or "BTN A 17" (any letter case) -> 'A', 17. Anything else is not a button line.</summary>
-        internal static bool TryParseButton(string line, out char button, out int? sequence)
+        private static readonly System.Text.RegularExpressions.Regex ButtonLine = new System.Text.RegularExpressions.Regex(
+            @"^(?:BTN|BUTTON)[ _]?(\d{1,2})(?:\s+(\d{1,9}))?$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>"BTN_1", "BTN 1", "button_1" (any letter case), optionally followed by the press counter -> slot 1, counter.</summary>
+        internal static bool TryParseButton(string line, out int button, out int? sequence)
         {
-            button = '\0';
+            button = 0;
             sequence = null;
-            string[] parts = (line ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2 || parts.Length > 3 || !string.Equals(parts[0], "BTN", StringComparison.OrdinalIgnoreCase)) return false;
-            if (parts[1].Length != 1 || !char.IsLetter(parts[1][0])) return false;
-            if (parts.Length == 3)
-            {
-                if (!int.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return false;
-                sequence = n;
-            }
-            button = char.ToUpperInvariant(parts[1][0]);
-            return true;
+            var m = ButtonLine.Match((line ?? "").Trim());
+            if (!m.Success) return false;
+            button = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (m.Groups[2].Success) sequence = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return button > 0;
+        }
+
+        // ---------------- virtual ESP (for testing without the hardware) ----------------
+        private int _simulatedCounter, _simulatedSlot = 1;
+
+        private void btnSimulate_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out int slot)) return;
+            if (slot == 0) { SimulateButton(_simulatedSlot, repeatCounter: true); return; }   // same press again
+            _simulatedSlot = slot;
+            SimulateButton(slot);
+        }
+
+        /// <summary>
+        /// Pretends the ESP sent "BTN_n counter": the text goes through the same path as real serial data (log, line split,
+        /// parser, ButtonPressed). Repeating <paramref name="repeatCounter"/> sends the same counter again (a resent press).
+        /// </summary>
+        private void SimulateButton(int slot, bool repeatCounter = false)
+        {
+            if (!repeatCounter) _simulatedCounter++;
+            string text = "BTN_" + slot + " " + _simulatedCounter + "\n";
+            Append("[simulasi] " + text);
+            FeedButtons(text);
         }
 
         private void Append(string text)

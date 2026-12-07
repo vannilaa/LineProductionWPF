@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace LineProductionWPF
 {
     // Box labels: picking the label printer, the Terima Box grid and the Cetak Ulang (reprint) button.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         /// <summary>
         /// No label printer chosen yet (first start on this PC): if exactly one printer has 90 × 60 mm paper, use and save it,
@@ -85,7 +85,7 @@ namespace LineProductionWPF
             _pickerOpen = true;
             try
             {
-                var dlg = new CetakUlangBoxWindow(_line.MapCode, recentBoxes, _subAssyView) { Owner = this };
+                var dlg = new CetakUlangBoxWindow(_line.MapCode, recentBoxes, _subAssyView) { Owner = Window.GetWindow(this) };
                 if (dlg.ShowDialog() == true && dlg.PrintedSerial != null)
                 {
                     string ok = BoxLabelPrinter.Describe(BoxLabelPrinter.PrintResult.Printed);

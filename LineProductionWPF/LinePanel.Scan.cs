@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace LineProductionWPF
 {
     // Scan panel: typing / scanning codes, the save queue, the popup and the box counters.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         // ---------- scanning ----------
         private void txtScan_KeyDown(object sender, KeyEventArgs e)
@@ -57,20 +57,20 @@ namespace LineProductionWPF
 
         // ---------- ESP push button (Sub Assy only) ----------
         private const double ButtonRepeatSeconds = 1.5;   // a second press of the same button within this time is ignored
-        private readonly Dictionary<char, (int? Sequence, DateTime At)> _lastButton = new Dictionary<char, (int? Sequence, DateTime At)>();
+        private readonly Dictionary<int, (int? Sequence, DateTime At)> _lastButton = new Dictionary<int, (int? Sequence, DateTime At)>();
 
         /// <summary>
         /// A press = the same as scanning the item code of the line's first unfinished job (_current): one box is saved and its
-        /// label prints. Today one line is on screen, so only button A is used. A resent press (same counter) or a press within
+        /// label prints. Today one line is on screen, so only button 1 (slot 1) is used. A resent press (same counter) or a press within
         /// <see cref="ButtonRepeatSeconds"/> of the last one is ignored, because every press creates a box.
         /// </summary>
-        private void SerialMonitor_ButtonPressed(char button, int? sequence)
+        private void SerialMonitor_ButtonPressed(int button, int? sequence)
         {
             if (!_subAssyView || _current == null || _line == null) return;   // normal lines never react to the ESP buttons
 
-            if (button != 'A')
+            if (button != 1)
             {
-                ActivityLog.Add("Info", "Tombol " + button + " ditekan, tetapi hanya tombol A yang dipakai untuk line ini");
+                ActivityLog.Add("Info", "Tombol " + button + " ditekan, tetapi hanya tombol 1 yang dipakai untuk line ini");
                 return;
             }
 

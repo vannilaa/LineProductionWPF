@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace LineProductionWPF
 {
     // Production website tab (WebView2): create, retry, reset and position the browser.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         // ---------------- Tampilan Web: the production website filtered on the picked line ----------------
         // Read-only display: clicks, selection, context menu, new windows and navigation away are blocked; only scrolling works.

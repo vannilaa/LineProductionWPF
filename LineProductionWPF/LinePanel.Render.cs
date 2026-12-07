@@ -17,7 +17,7 @@ using Microsoft.Web.WebView2.Wpf;
 namespace LineProductionWPF
 {
     // Drawing the boards: job/day numbers, per-hour table, selisih colours, customer logo, clock and screen scaling.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         // ---------- display ----------
         private void Render()

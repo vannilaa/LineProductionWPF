@@ -7,7 +7,7 @@ namespace LineProductionWPF
 {
     // Sub Assy view: the same window with a minimal layout while a Sub Assy schedule is on screen. No KPI row, scan list
     // or footer; the scan panel shows two box cards with the scan box under them. The tabs are the same.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         private bool _subAssyView;
 
