@@ -78,6 +78,7 @@ namespace LineProductionWPF
             InitializeComponent();
             InitActivityLog();
             ActivityLog.Add("Info", "Aplikasi dibuka");
+            serialMonitor.ButtonPressed += SerialMonitor_ButtonPressed;
             webHost.LayoutUpdated += (s, e) => UpdateWebBounds();
             webHost.IsVisibleChanged += (s, e) => UpdateWebBounds();
             lstScans.ItemsSource = _scans;

@@ -55,6 +55,38 @@ namespace LineProductionWPF
             if (code.Length > 0) ProcessScan(code);
         }
 
+        // ---------- ESP push button (Sub Assy only) ----------
+        private const double ButtonRepeatSeconds = 1.5;   // a second press of the same button within this time is ignored
+        private readonly Dictionary<char, (int? Sequence, DateTime At)> _lastButton = new Dictionary<char, (int? Sequence, DateTime At)>();
+
+        /// <summary>
+        /// A press = the same as scanning the item code of the line's first unfinished job (_current): one box is saved and its
+        /// label prints. Today one line is on screen, so only button A is used. A resent press (same counter) or a press within
+        /// <see cref="ButtonRepeatSeconds"/> of the last one is ignored, because every press creates a box.
+        /// </summary>
+        private void SerialMonitor_ButtonPressed(char button, int? sequence)
+        {
+            if (!_subAssyView || _current == null || _line == null) return;   // normal lines never react to the ESP buttons
+
+            if (button != 'A')
+            {
+                ActivityLog.Add("Info", "Tombol " + button + " ditekan, tetapi hanya tombol A yang dipakai untuk line ini");
+                return;
+            }
+
+            DateTime now = DateTime.Now;
+            if (_lastButton.TryGetValue(button, out var last) &&
+                ((sequence.HasValue && sequence == last.Sequence) || (now - last.At).TotalSeconds < ButtonRepeatSeconds))
+            {
+                ActivityLog.Add("Info", "Tombol " + button + " diabaikan (tekan ulang terlalu cepat)" + By());
+                return;
+            }
+            _lastButton[button] = (sequence, now);
+
+            ActivityLog.Add("Info", "Tombol " + button + " ditekan" + By());
+            ProcessScan(_current.Barcode);
+        }
+
         private void ShowScanHistoryItem(string code)
         {
             txtScan.Text = code;

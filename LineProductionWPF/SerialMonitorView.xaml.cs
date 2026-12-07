@@ -28,6 +28,10 @@ namespace LineProductionWPF
         // USB-serial adapters can be unplugged without any event: check now and then that the port still exists.
         private readonly DispatcherTimer _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
 
+        /// <summary>A button of the ESP was pressed: its letter (upper case) and the press counter (null when the ESP sends none).</summary>
+        public event Action<char, int?>? ButtonPressed;
+        private readonly StringBuilder _rx = new StringBuilder();   // text received since the last line end
+
         public SerialMonitorView()
         {
             InitializeComponent();
@@ -140,16 +144,11 @@ namespace LineProductionWPF
         }
 
         // ---------------- receive ----------------
-        // IDEA, NOT BUILT (Sub Assy only, agreed with the owner, not decided in detail):
-        // Container view = several Sub Assy lines on one screen, one operator per line, one shared scan box. The ESP gets one
-        // push button per line (4, fewer when fewer Sub Assy lines run that day), all on THIS ONE COM port. A press sends one
-        // text line, e.g. "BTN A" / "BTN B" (or "A"), ended with the line ending chosen in Pengaturan. Here the text should be
-        // split into lines (the port can deliver half a line, see ReadExisting) and each complete line raised as an event,
-        // e.g. ButtonPressed(char button). The Container host maps button A = slot 1, B = slot 2, ... and does for that slot
-        // what Cetak Ulang's first print does (print the label of the last closed box of that line that is still unprinted).
-        // Today this port is display-only: nothing is sent or acted on. Normal (non Sub Assy) lines must not react to it.
-        // Open points: the exact text the ESP sends, button debounce (ignore a repeat within ~1 s), and what a press does when
-        // that line has no unprinted box (show a notice in that panel, print nothing).
+        // Sub Assy push buttons (one ESP, one COM port, one button per line): a press is one text line "BTN A" or "BTN A 17"
+        // (17 = press counter, so a resent line is not counted twice). Complete lines are raised as ButtonPressed; any other text
+        // (boot messages, noise) is only shown in the log. What a press does is decided by the dashboard (Sub Assy only).
+        // Still open: the container host maps A = slot 1, B = slot 2, ... (today one line = A).
+
         private void Port_DataReceived(object sender, SerialDataReceivedEventArgs e)
         {
             var port = (SerialPort)sender;
@@ -157,7 +156,45 @@ namespace LineProductionWPF
             try { text = port.ReadExisting(); }
             catch { return; }   // closed or unplugged meanwhile
             if (text.Length == 0) return;
-            Dispatcher.BeginInvoke(new Action(() => { if (ReferenceEquals(_port, port)) Append(text); }));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!ReferenceEquals(_port, port)) return;
+                Append(text);
+                FeedButtons(text);
+            }));
+        }
+
+        /// <summary>Collects received text into lines and raises <see cref="ButtonPressed"/> for every "BTN A [n]" line.</summary>
+        private void FeedButtons(string text)
+        {
+            foreach (char ch in text)
+            {
+                if (ch != '\r' && ch != '\n')
+                {
+                    if (_rx.Length < 64) _rx.Append(ch);   // a longer line is not a button line: stop collecting
+                    continue;
+                }
+                string line = _rx.ToString().Trim();
+                _rx.Clear();
+                if (TryParseButton(line, out char button, out int? sequence)) ButtonPressed?.Invoke(button, sequence);
+            }
+        }
+
+        /// <summary>"BTN A" or "BTN A 17" (any letter case) -> 'A', 17. Anything else is not a button line.</summary>
+        internal static bool TryParseButton(string line, out char button, out int? sequence)
+        {
+            button = '\0';
+            sequence = null;
+            string[] parts = (line ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || parts.Length > 3 || !string.Equals(parts[0], "BTN", StringComparison.OrdinalIgnoreCase)) return false;
+            if (parts[1].Length != 1 || !char.IsLetter(parts[1][0])) return false;
+            if (parts.Length == 3)
+            {
+                if (!int.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return false;
+                sequence = n;
+            }
+            button = char.ToUpperInvariant(parts[1][0]);
+            return true;
         }
 
         private void Append(string text)
