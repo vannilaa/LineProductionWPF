@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:LineProductionWPF"
         mc:Ignorable="d"
         Background="#E5E7EB"
-        Loaded="Panel_Loaded" Unloaded="Panel_Unloaded" d:DesignWidth="1366" d:DesignHeight="768">
+        Loaded="Panel_Loaded" d:DesignWidth="1366" d:DesignHeight="768">
 
     <UserControl.Resources>
         <!-- ===== Buttons ===== -->

@@ -5,10 +5,29 @@
         Title="Dashboard Produksi ELR"
         Background="DarkSlateGray"
         WindowStyle="None" WindowState="Maximized" ResizeMode="NoResize"
-        Activated="Window_Activated" Width="1366" Height="768">
-    <!-- Host of the line panels. One panel for now; the Sub Assy container (2 / 4 lines on one screen) fills more cells of
-         gridPanels. Each LinePanel keeps its own line, jobs, scan queue and timers, and scales itself to the size of its cell. -->
-    <Grid x:Name="gridPanels">
-        <local:LinePanel x:Name="mainPanel"/>
+        Activated="Window_Activated" Closed="Window_Closed" Width="1366" Height="768">
+    <!-- Host of the line panels. One panel = the normal single line. The Sub Assy container (Container button) puts 2 / 4 / 6
+         panels in gridPanels, with one scan box for all of them (bdHostScan). Each LinePanel keeps its own line, jobs, scan
+         queue and timers, and scales itself to the size of its cell. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="gridPanels" Grid.Row="0">
+            <local:LinePanel x:Name="mainPanel"/>
+        </Grid>
+
+        <!-- Container only: the one scan box. "[map_code];[item code]" goes to the panel of that line. -->
+        <Border x:Name="bdHostScan" Grid.Row="1" Visibility="Collapsed" Background="White" Padding="14,6">
+            <DockPanel>
+                <TextBlock Text="SCAN  (LINE;ITEM CODE)" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0" DockPanel.Dock="Left"/>
+                <TextBlock x:Name="txtHostStatus" FontSize="14" VerticalAlignment="Center" Margin="16,0,0,0" DockPanel.Dock="Right"
+                           TextWrapping="Wrap" MaxWidth="560"/>
+                <TextBox x:Name="txtHostScan" FontSize="22" Height="38" VerticalContentAlignment="Center"
+                         PreviewKeyDown="txtHostScan_KeyDown" LostKeyboardFocus="txtHostScan_LostKeyboardFocus"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

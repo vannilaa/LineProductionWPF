@@ -35,6 +35,28 @@ namespace LineProductionWPF
             return list;
         }
 
+        /// <summary>Lines whose schedule of this date has Sub Assy items only (item codes of product_sub_assy): the Container picker.</summary>
+        public static List<KanbanLine> LoadScheduledSubAssyLines(DateTime tanggal)
+        {
+            var list = new List<KanbanLine>();
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText =
+                "SELECT DISTINCT lp.map_code, lp.name, lp.old_name FROM schedule s " +
+                "JOIN line_production lp ON lp.map_code = s.map_code " +
+                "JOIN schedule_item i ON i.schedule_id = s.id " +
+                "WHERE s.tanggal = @tanggal " +
+                "  AND EXISTS (SELECT 1 FROM dbo.product_sub_assy x WHERE x.item_code = i.barcode) " +
+                "  AND NOT EXISTS (SELECT 1 FROM dbo.product p WHERE p.barcode = i.barcode) " +
+                "ORDER BY lp.name";
+            cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(new KanbanLine { MapCode = r.GetString(0), Name = r.GetString(1), OldName = r.IsDBNull(2) ? "" : r.GetString(2).Trim() });
+            return list;
+        }
+
         /// <summary>The jobs of this date + line in schedule order, each with its scanned count. Empty = no schedule saved.</summary>
         public static List<KanbanJob> LoadJobs(DateTime tanggal, string lineCode)
         {

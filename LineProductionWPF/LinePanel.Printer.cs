@@ -102,7 +102,7 @@ namespace LineProductionWPF
             finally
             {
                 _pickerOpen = false;
-                txtScan.Focus();
+                FocusScan();
             }
         }
     }

@@ -56,34 +56,30 @@ namespace LineProductionWPF
         }
 
         // ---------- ESP push button (Sub Assy only) ----------
-        private const double ButtonRepeatSeconds = 1.5;   // a second press of the same button within this time is ignored
-        private readonly Dictionary<int, (int? Sequence, DateTime At)> _lastButton = new Dictionary<int, (int? Sequence, DateTime At)>();
+        private const double ButtonRepeatSeconds = 1.5;   // a second press within this time is ignored
+        private int? _lastPressSequence;
+        private DateTime _lastPressAt = DateTime.MinValue;
 
         /// <summary>
-        /// A press = the same as scanning the item code of the line's first unfinished job (_current): one box is saved and its
-        /// label prints. Today one line is on screen, so only button 1 (slot 1) is used. A resent press (same counter) or a press within
-        /// <see cref="ButtonRepeatSeconds"/> of the last one is ignored, because every press creates a box.
+        /// The ESP button of this panel's slot was pressed (the host maps BTN_1, BTN_2, ... to the panels). A press = the same as
+        /// scanning the item code of the line's first unfinished job (_current): one box is saved and its label prints. A resent
+        /// press (same counter) or a press within <see cref="ButtonRepeatSeconds"/> of the last one is ignored, because every
+        /// press creates a box.
         /// </summary>
-        private void SerialMonitor_ButtonPressed(int button, int? sequence)
+        public void PressButton(int? sequence)
         {
             if (!_subAssyView || _current == null || _line == null) return;   // normal lines never react to the ESP buttons
 
-            if (button != 1)
-            {
-                ActivityLog.Add("Info", "Tombol " + button + " ditekan, tetapi hanya tombol 1 yang dipakai untuk line ini");
-                return;
-            }
-
             DateTime now = DateTime.Now;
-            if (_lastButton.TryGetValue(button, out var last) &&
-                ((sequence.HasValue && sequence == last.Sequence) || (now - last.At).TotalSeconds < ButtonRepeatSeconds))
+            if ((sequence.HasValue && sequence == _lastPressSequence) || (now - _lastPressAt).TotalSeconds < ButtonRepeatSeconds)
             {
-                ActivityLog.Add("Info", "Tombol " + button + " diabaikan (tekan ulang terlalu cepat)" + By());
+                ActivityLog.Add("Info", _line.Name + ": tombol diabaikan (tekan ulang terlalu cepat)" + By());
                 return;
             }
-            _lastButton[button] = (sequence, now);
+            _lastPressSequence = sequence;
+            _lastPressAt = now;
 
-            ActivityLog.Add("Info", "Tombol " + button + " ditekan" + By());
+            ActivityLog.Add("Info", _line.Name + ": tombol ditekan" + By());
             ProcessScan(_current.Barcode);
         }
 
@@ -376,7 +372,7 @@ namespace LineProductionWPF
         private void txtScan_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
             if (_pickerOpen || e.NewFocus is TextBox) return;
-            Dispatcher.BeginInvoke(new Action(() => txtScan.Focus()),
+            Dispatcher.BeginInvoke(new Action(() => FocusScan()),
                                    DispatcherPriority.Background);
         }
 
@@ -385,7 +381,7 @@ namespace LineProductionWPF
         private void BoxSerial_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             e.Handled = true;
-            txtScan.Focus();
+            FocusScan();
             txtScan.SelectedText = e.Text;
             txtScan.CaretIndex = txtScan.Text.Length;
         }
@@ -397,7 +393,7 @@ namespace LineProductionWPF
             if (e.Key is Key.Left or Key.Right or Key.Home or Key.End || e.Key is Key.LeftShift or Key.RightShift
                 || e.Key is Key.LeftCtrl or Key.RightCtrl) return;
             // anything else (Enter, Esc, a scanner): back to the scan box
-            txtScan.Focus();
+            FocusScan();
             if (e.Key is Key.Escape or Key.Enter) e.Handled = true;
         }
     }

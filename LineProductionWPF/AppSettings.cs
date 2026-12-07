@@ -26,6 +26,12 @@ namespace LineProductionWPF
         /// <summary>Checker per line, key = line_production.map_code. Local to this PC, so another PC never changes it.</summary>
         public System.Collections.Generic.Dictionary<string, CheckerEntry> LineCheckers { get; set; } = new();
 
+        // ---- Sub Assy container (several lines on one screen) ----
+        /// <summary>How many line panels are on screen (1 = the normal single line).</summary>
+        public int ContainerCount { get; set; } = 1;
+        /// <summary>map_code of panel 2, 3, ... ("" = nothing picked yet). Panel 1 is the line in LastLineCode.</summary>
+        public System.Collections.Generic.List<string> ContainerLines { get; set; } = new();
+
         // ---- Box label printer ----
         /// <summary>Printer for box labels. Empty = the Windows default printer.</summary>
         public string PrinterName { get; set; } = "";

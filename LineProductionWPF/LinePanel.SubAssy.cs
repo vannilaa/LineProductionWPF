@@ -32,6 +32,8 @@ namespace LineProductionWPF
             foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, txtOperator, btnSettingsSub, btnKeluarSub, btnContainer })
                 element.Visibility = minimal;
 
+            if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // only the main panel closes the app / sets the layout
+
             // Scan box: on top for normal products, at the bottom (under the cards) for Sub Assy.
             Grid.SetRow(txtScanTitle, subAssy ? 8 : 0);
             Grid.SetRow(txtScan, subAssy ? 9 : 1);
@@ -43,8 +45,7 @@ namespace LineProductionWPF
             ApplySubAssyHeader(subAssy);
         }
 
-        // Placeholder: what Container does is not decided yet.
-        private void btnContainer_Click(object sender, RoutedEventArgs e) => txtStatus.Text = "Container: fitur belum tersedia.";
+        private void btnContainer_Click(object sender, RoutedEventArgs e) => ContainerRequested?.Invoke();
 
         // Sub Assy has two more header items (Pengaturan, KELUAR, checker), so the line name is smaller and wraps sooner.
         private void ApplySubAssyHeader(bool subAssy)

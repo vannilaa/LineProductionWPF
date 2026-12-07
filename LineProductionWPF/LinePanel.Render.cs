@@ -209,7 +209,7 @@ namespace LineProductionWPF
         private void ApplyFit(Size host)
         {
             if (host.Width <= 0 || host.Height <= 0) return;
-            double s = Math.Max(MinScale, Math.Min(host.Width / DesignWidth, host.Height / DesignHeight));
+            double s = Math.Max(_minScale, Math.Min(host.Width / DesignWidth, host.Height / DesignHeight));
             scale.ScaleX = scale.ScaleY = s;
             rootGrid.Width = host.Width / s;
             rootGrid.Height = host.Height / s;

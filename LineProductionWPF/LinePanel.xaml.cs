@@ -54,6 +54,9 @@ namespace LineProductionWPF
         private int _scanHistoryPosition;
         private string _scanHistoryDraft = "";
         private bool _pickerOpen;
+        private static bool _openedLogged;   // "Aplikasi dibuka" once, not once per panel
+        private bool _started;               // Panel_Loaded ran (a panel can be loaded again when it is moved)
+        private double _minScale = 0.7;
         private bool _askCheckerPending;   // ask the Checker / Operator once the line's first read is done
 
         // Scans are saved one at a time, in the order they were scanned, each for the job that was active when scanned.
@@ -77,8 +80,8 @@ namespace LineProductionWPF
         {
             InitializeComponent();
             InitActivityLog();
-            ActivityLog.Add("Info", "Aplikasi dibuka");
-            serialMonitor.ButtonPressed += SerialMonitor_ButtonPressed;
+            if (!_openedLogged) { _openedLogged = true; ActivityLog.Add("Info", "Aplikasi dibuka"); }
+            serialMonitor.ButtonPressed += (button, sequence) => EspButton?.Invoke(button, sequence);
             webHost.LayoutUpdated += (s, e) => UpdateWebBounds();
             webHost.IsVisibleChanged += (s, e) => UpdateWebBounds();
             lstScans.ItemsSource = _scans;
@@ -101,7 +104,7 @@ namespace LineProductionWPF
 
             Loaded += (s, e) =>
             {
-                serialMonitor.ApplySettings(AppSettings.Current, connectNow: AppSettings.Current.EspAutoConnect);
+                if (!IsSecondary) serialMonitor.ApplySettings(AppSettings.Current, connectNow: AppSettings.Current.EspAutoConnect);   // one ESP port: only the main panel owns it
                 UpdateCheckerText();
                 AutoPickLabelPrinter();
             };
@@ -115,14 +118,14 @@ namespace LineProductionWPF
             _pickerOpen = true;
             try
             {
-                var dlg = new SettingsWindow(serialMonitor, _line, _subAssyView) { Owner = Window.GetWindow(this) };
+                var dlg = new SettingsWindow(SerialOverride ?? serialMonitor, _line, _subAssyView) { Owner = Window.GetWindow(this) };
                 dlg.ShowDialog();
             }
             finally
             {
                 _pickerOpen = false;
                 UpdateCheckerText();
-                txtScan.Focus();
+                FocusScan();
             }
         }
 
@@ -140,7 +143,7 @@ namespace LineProductionWPF
                 {
                     _pickerOpen = false;
                     UpdateCheckerText();
-                    txtScan.Focus();
+                    FocusScan();
                 }
             }), DispatcherPriority.ApplicationIdle);
         }
@@ -207,7 +210,7 @@ namespace LineProductionWPF
             _date = DateTime.Today;
             _jobsRead = false;
             NomorLine.Text = line.Name;
-            if (AppSettings.Current.LastLineCode != line.MapCode)
+            if (!IsSecondary && AppSettings.Current.LastLineCode != line.MapCode)
             {
                 AppSettings.Current.LastLineCode = line.MapCode;   // the same line opens next time
                 AppSettings.Save();
@@ -225,6 +228,7 @@ namespace LineProductionWPF
             UpdatePauseButton();
             ResetScanPanel();
             _lastRead = DateTime.MinValue;   // read right away
+            LineChanged?.Invoke();
             UpdateCheckerText();
             _askCheckerPending = true;   // asked after the first read: it tells whether this is a Sub Assy line
             Tick();
@@ -387,7 +391,7 @@ namespace LineProductionWPF
 
             UpdatePauseButton();
             Render();
-            txtScan.Focus();   // keep the scanner ready
+            FocusScan();   // keep the scanner ready
         }
 
         private void UpdatePauseButton()
@@ -417,17 +421,63 @@ namespace LineProductionWPF
         // The layout is designed for 1366 x 768. The whole UI is scaled by min(width/1366, height/768) (never below MinScale),
         // and rootGrid is given the window size divided by that scale, so the * rows/columns absorb the spare space
         // on the other axis instead of leaving black bars.
-        private const double DesignWidth = 1366, DesignHeight = 768, MinScale = 0.7;
+        private const double DesignWidth = 1366, DesignHeight = 768;
 
         private async void Panel_Loaded(object sender, RoutedEventArgs e)
         {
             ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
-            txtScan.Focus();
+            if (_started) return;
+            _started = true;
+            if (IsSecondary)
+            {
+                // a container panel has no web view and no COM port: those belong to the main panel
+                tabMain.Items.Remove(tabWeb);
+                tabMain.Items.Remove(tabSerial);
+                return;   // its line is picked in the container
+            }
+            FocusScan();
             await OpenStartLine();
         }
 
+        // ---------- container (several Sub Assy lines on one screen, see DashboardProduksiELRWindow) ----------
+        /// <summary>A panel besides the first: no web view, no COM port, no own start line, no KELUAR.</summary>
+        public bool IsSecondary { get; set; }
+        /// <summary>Set by the host in container mode: the one shared scan box takes the focus, not this panel's.</summary>
+        public Action? FocusRedirect { get; set; }
+        /// <summary>Set by the host: where the line picker gets its lines (container: Sub Assy lines not on screen yet). Null = every line with a schedule.</summary>
+        public Func<Task<List<KanbanLine>>>? LineSource { get; set; }
+        /// <summary>The ESP of the main panel, used by Pengaturan of another panel (one COM port for all).</summary>
+        public SerialMonitorView? SerialOverride { get; set; }
+        public SerialMonitorView EspMonitor => serialMonitor;
+        public event Action<int, int?>? EspButton;
+        public event Action? ContainerRequested;
+        public event Action? LineChanged;
+
+        public string? LineMapCode => _line?.MapCode;
+        public string LineName => _line?.Name ?? "";
+        public bool PickerOpen => _pickerOpen;
+        /// <summary>The host shows its own dialog: the scan box must not grab the focus meanwhile.</summary>
+        public void PausePicker(bool open) => _pickerOpen = open;
+        public void OpenLine(KanbanLine line) => SelectLine(line);
+        /// <summary>A scan routed here by the container: the item code of this panel's line (the line part is already checked).</summary>
+        public void ScanFromHost(string itemCode) => ProcessScan(itemCode);
+
+        /// <summary>Container on: this panel's own scan box is hidden (the host has one for all) and the panel may scale smaller.</summary>
+        public void SetContainerMode(bool on)
+        {
+            _minScale = on ? 0.25 : 0.7;
+            Visibility box = on ? Visibility.Collapsed : Visibility.Visible;
+            txtScan.Visibility = box;
+            txtScanTitle.Visibility = box;
+            ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
+        }
+
         /// <summary>The host window calls this when it is activated: the scan box gets the focus back.</summary>
-        public void FocusScan() => txtScan.Focus();
+        public void FocusScan()
+        {
+            if (FocusRedirect != null) FocusRedirect();
+            else txtScan.Focus();
+        }
 
         // ---------- buttons and closing ----------
         private void btnKeluar_Click(object sender, RoutedEventArgs e)
@@ -436,15 +486,13 @@ namespace LineProductionWPF
         }
 
         // The host window closed (or the panel was removed): stop timers, release the web view and the COM port.
-        private void Panel_Unloaded(object sender, RoutedEventArgs e) => Shutdown();
-
         public void Shutdown()
         {
             _clockTimer.Stop();
             CloseScanPopup();
             _webRetry.Stop();
             try { _web?.Dispose(); } catch { }
-            serialMonitor.Shutdown();
+            if (!IsSecondary) serialMonitor.Shutdown();
         }
 
         // ---------- ganti nomor line: only lines that have a schedule today ----------
@@ -453,7 +501,7 @@ namespace LineProductionWPF
             List<KanbanLine> lines;
             try
             {
-                lines = await Task.Run(() => SchedulerDb.LoadScheduledLines(DateTime.Today));   // fresh: a schedule may have been made just now
+                lines = LineSource != null ? await LineSource() : await Task.Run(() => SchedulerDb.LoadScheduledLines(DateTime.Today));   // fresh: a schedule may have been made just now
             }
             catch (Exception ex)
             {
@@ -497,7 +545,7 @@ namespace LineProductionWPF
             }
 
             _pickerOpen = true;
-            menu.Closed += (s, args) => { _pickerOpen = false; txtScan.Focus(); };
+            menu.Closed += (s, args) => { _pickerOpen = false; FocusScan(); };
             menu.IsOpen = true;
         }
     }
