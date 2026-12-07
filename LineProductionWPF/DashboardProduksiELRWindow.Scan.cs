@@ -73,7 +73,11 @@ namespace LineProductionWPF
             {
                 if (!string.Equals(scanLine, _line.MapCode, StringComparison.OrdinalIgnoreCase))
                 {
-                    string message = "PERINGATAN: kode ini untuk line " + scanLine + ", bukan line " + _line.MapCode + " (" + _line.Name + ").";
+                    // operators know line names, not map codes: look the name up (the code itself if it is unknown or the read fails)
+                    string otherName = scanLine;
+                    try { otherName = SchedulerDb.LoadLines().FirstOrDefault(l => string.Equals(l.MapCode, scanLine, StringComparison.OrdinalIgnoreCase))?.Name ?? scanLine; }
+                    catch (Exception ex) { AppLog.Error("Scan: line name", ex); }
+                    string message = "PERINGATAN: kode ini untuk line " + otherName + ", bukan line " + _line.Name + ".";
                     txtStatus.Text = message;
                     ActivityLog.Add("Ditolak", code + ": " + message + By(_line.MapCode));
                     ShowScanPopup(message, code, ScanOutcome.WrongJob);
