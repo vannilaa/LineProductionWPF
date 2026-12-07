@@ -454,7 +454,6 @@ namespace LineProductionWPF
         public SerialMonitorView EspMonitor => serialMonitor;
         public event Action<int, int?>? EspButton;
         public event Action? ContainerRequested;
-        public event Action? BackToSingleRequested;
         /// <summary>A scan (or ESP button) was handled or refused: line name, short text, ok. The container shows it under the scan box.</summary>
         public event Action<string, string, bool>? ScanReported;
         public event Action? LineChanged;
@@ -483,7 +482,7 @@ namespace LineProductionWPF
             tabActivity.Visibility = box;
             tabSerial.Visibility = box;
             if (on && tabMain.SelectedItem is TabItem { Visibility: not Visibility.Visible }) tabMain.SelectedIndex = 0;
-            UpdateHeaderButtons();
+            pnlExit.Visibility = box;           // Container / KELUAR are in the host header
             ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
         }
 

@@ -358,32 +358,29 @@
                         </StackPanel>
                     </Grid>
 
-                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                    <StackPanel x:Name="pnlCol4" Grid.Column="4" VerticalAlignment="Center">
                         <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
                             HorizontalAlignment="Right"
                             Click="btnCetakUlang_Click"/>
-                        <!-- Sub Assy only: operator name, then Container -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <!-- a long name wraps downwards and the whole text gets smaller, so it stays one button high -->
-                            <Viewbox StretchDirection="DownOnly" MaxHeight="36" MaxWidth="130" Margin="3,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="txtOperator" Visibility="Collapsed" FontSize="13" FontWeight="SemiBold"
-                                       TextAlignment="Right" MaxWidth="130" TextWrapping="Wrap"
-                                       Foreground="{Binding Foreground, ElementName=txtChecker}"/>
-                            </Viewbox>
-                            <!-- container only (panel 1): back to the normal single line -->
-                            <Button x:Name="btnBack1Line" Content="1 Line" Style="{StaticResource HeaderButton}"
-                                Visibility="Collapsed" Click="btnBack1Line_Click"/>
-                        </StackPanel>
+                        <!-- Sub Assy: Catatan/Kendala is moved under Cetak Ulang (ApplySubAssyHeader) -->
+                        <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
+                            Visibility="Collapsed" Click="btnSettings_Click"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="5" VerticalAlignment="Center">
+                    <StackPanel x:Name="pnlCol5" Grid.Column="5" VerticalAlignment="Center">
                         <Button x:Name="btnCatatan" Content="Catatan/Kendala" Style="{StaticResource HeaderButton}"
                             Click="btnCatatan_Click"/>
                         <Button x:Name="btnPause" Content="Jeda Counter" Style="{StaticResource StopButton}"
                             Click="btnPause_Click"/>
-                        <!-- Sub Assy: Container takes the place of Jeda Counter (there is no pace counter there) -->
-                        <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
-                            Visibility="Collapsed" Click="btnContainer_Click"/>
+                        <!-- Sub Assy only: operator and name, as high as the three stacked buttons (3 x 36) -->
+                        <Border x:Name="bdOperator" Visibility="Collapsed" Height="108" Width="140" Margin="3,0"
+                                Background="#F3F4F6" CornerRadius="6" Padding="4">
+                            <Viewbox StretchDirection="DownOnly">
+                                <TextBlock x:Name="txtOperator" FontSize="22" FontWeight="SemiBold"
+                                       TextAlignment="Center" MaxWidth="130" TextWrapping="Wrap"
+                                       Foreground="{Binding Foreground, ElementName=txtChecker}"/>
+                            </Viewbox>
+                        </Border>
                     </StackPanel>
 
                     <StackPanel x:Name="pnlClock" Grid.Column="6" Margin="10,0" VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -393,10 +390,10 @@
                                FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- Sub Assy has no footer: Pengaturan and KELUAR sit here (they move next to the other buttons, operator left of Container, status in the scan panel) -->
+                    <!-- Sub Assy, single line: Container and KELUAR (Pengaturan is under Cetak Ulang; the container has them in the host header) -->
                     <StackPanel x:Name="pnlExit" Grid.Column="7" VerticalAlignment="Center">
-                        <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
-                            Visibility="Collapsed" Click="btnSettings_Click"/>
+                        <Button x:Name="btnContainer" Content="Container" Style="{StaticResource HeaderButton}"
+                            Visibility="Collapsed" Click="btnContainer_Click"/>
                         <Button x:Name="btnKeluarSub" Content="KELUAR" Style="{StaticResource StopButton}"
                             Visibility="Collapsed" Click="btnKeluar_Click"/>
                     </StackPanel>
@@ -717,7 +714,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
+                                <DataGridTextColumn x:Name="colBoxPosisi" Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
                                 <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*" MinWidth="68"/>
                                 <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*" MinWidth="62"/>
 
@@ -856,7 +853,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Model"        Binding="{Binding Model}"       Width="1.0*">
+                                <DataGridTextColumn x:Name="colBoxModel" Header="Model"        Binding="{Binding Model}"       Width="1.0*">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>

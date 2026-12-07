@@ -49,7 +49,6 @@ namespace LineProductionWPF
             mainPanel.ContainerRequested += MainPanel_ContainerRequested;
             mainPanel.EspButton += MainPanel_EspButton;
             mainPanel.LineChanged += SaveLayout;
-            mainPanel.BackToSingleRequested += () => SetCount(1);
             mainPanel.ScanReported += HostScanReported;
             _hostClock.Tick += (s, e) => UpdateHostClock();
             Loaded += async (s, e) => await RestoreLayout();
@@ -106,7 +105,7 @@ namespace LineProductionWPF
             }
 
             bool container = count > 1;
-            bdHostScan.Visibility = bdHostTop.Visibility = container ? Visibility.Visible : Visibility.Collapsed;
+            bdHostTop.Visibility = container ? Visibility.Visible : Visibility.Collapsed;
             if (container) { UpdateHostClock(); _hostClock.Start(); }
             else _hostClock.Stop();
             foreach (Slot slot in _slots)
@@ -301,6 +300,10 @@ namespace LineProductionWPF
         /// <summary>The panel handled or refused a scan / button: "LINE · text" under the scan box, green or red.</summary>
         private void HostScanReported(string line, string message, bool ok) =>
             SetHostStatus((line.Length > 0 ? line + " · " : "") + message, !ok);
+
+        private void btnHostContainer_Click(object sender, RoutedEventArgs e) => MainPanel_ContainerRequested();
+        private void btnHostOneLine_Click(object sender, RoutedEventArgs e) => SetCount(1);
+        private void btnHostExit_Click(object sender, RoutedEventArgs e) => mainPanel.RequestExit();
 
         private void btnLogActivity_Click(object sender, RoutedEventArgs e)
         {

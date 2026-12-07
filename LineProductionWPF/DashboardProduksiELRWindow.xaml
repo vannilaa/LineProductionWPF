@@ -7,38 +7,37 @@
         WindowStyle="None" WindowState="Maximized" ResizeMode="NoResize"
         Activated="Window_Activated" Closed="Window_Closed" Width="1366" Height="768">
     <!-- Host of the line panels. One panel = the normal single line. The Sub Assy container (Container button) puts 2 / 4 / 6
-         panels in gridPanels, with one scan box for all of them (bdHostScan). Each LinePanel keeps its own line, jobs, scan
+         panels in gridPanels, with one scan box for all of them (bdHostTop). Each LinePanel keeps its own line, jobs, scan
          queue and timers, and scales itself to the size of its cell. -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Container only: the one date and time of all panels -->
-        <Border x:Name="bdHostTop" Grid.Row="0" Visibility="Collapsed" Background="White" Padding="14,3">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <TextBlock x:Name="txtHostDate" FontSize="20" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                <TextBlock x:Name="txtHostTime" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
-            </StackPanel>
+        <!-- Container only: the single header. Universal buttons, the one scan box (the operator just scans), the result of the
+             last scan and the one date and time of all panels. There is no footer. -->
+        <Border x:Name="bdHostTop" Grid.Row="0" Visibility="Collapsed" Background="White" Padding="10,4">
+            <DockPanel>
+                <Button x:Name="btnHostExit" DockPanel.Dock="Right" Content="KELUAR" Focusable="False" FontSize="16" FontWeight="Bold" Padding="14,6" Margin="10,0,0,0"
+                        Background="Red" Foreground="White" Click="btnHostExit_Click"/>
+                <StackPanel DockPanel.Dock="Right" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="txtHostDate" FontSize="14" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="txtHostTime" FontSize="20" FontWeight="Bold" HorizontalAlignment="Right"/>
+                </StackPanel>
+                <Button x:Name="btnLogEsp" DockPanel.Dock="Right" Content="Log ESP" Focusable="False" FontSize="16" Padding="12,6" Margin="8,0,0,0" Click="btnLogEsp_Click"/>
+                <Button x:Name="btnLogActivity" DockPanel.Dock="Right" Content="Log Activity" Focusable="False" FontSize="16" Padding="12,6" Margin="8,0,0,0" Click="btnLogActivity_Click"/>
+                <Button x:Name="btnHostOneLine" DockPanel.Dock="Left" Content="1 Line" Focusable="False" FontSize="16" Padding="12,6" Margin="0,0,8,0" Click="btnHostOneLine_Click"/>
+                <Button x:Name="btnHostContainer" DockPanel.Dock="Left" Content="Container" Focusable="False" FontSize="16" Padding="12,6" Margin="0,0,10,0" Click="btnHostContainer_Click"/>
+                <TextBlock x:Name="txtHostStatus" DockPanel.Dock="Right" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Margin="12,0,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxWidth="360" MaxHeight="44"/>
+                <TextBox x:Name="txtHostScan" FontSize="22" Height="38" VerticalContentAlignment="Center"
+                         PreviewKeyDown="txtHostScan_KeyDown" LostKeyboardFocus="txtHostScan_LostKeyboardFocus"/>
+            </DockPanel>
         </Border>
 
         <Grid x:Name="gridPanels" Grid.Row="1">
             <local:LinePanel x:Name="mainPanel"/>
         </Grid>
-
-        <!-- Container only: the one scan box (the code is LINE;ITEM CODE, but the operator just scans), the result of the last
-             scan, and the buttons of the logs that are the same for every panel. -->
-        <Border x:Name="bdHostScan" Grid.Row="2" Visibility="Collapsed" Background="White" Padding="14,6">
-            <DockPanel>
-                <Button x:Name="btnLogEsp" DockPanel.Dock="Right" Content="Log ESP" Focusable="False" FontSize="16" Padding="14,6" Margin="8,0,0,0" Click="btnLogEsp_Click"/>
-                <Button x:Name="btnLogActivity" DockPanel.Dock="Right" Content="Log Activity" Focusable="False" FontSize="16" Padding="14,6" Margin="16,0,0,0" Click="btnLogActivity_Click"/>
-                <TextBlock x:Name="txtHostStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"
-                           Margin="16,0,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxWidth="520" MaxHeight="48"/>
-                <TextBox x:Name="txtHostScan" FontSize="22" Height="38" VerticalContentAlignment="Center"
-                         PreviewKeyDown="txtHostScan_KeyDown" LostKeyboardFocus="txtHostScan_LostKeyboardFocus"/>
-            </DockPanel>
-        </Border>
     </Grid>
 </Window>

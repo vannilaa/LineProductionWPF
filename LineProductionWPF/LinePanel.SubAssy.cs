@@ -31,17 +31,18 @@ namespace LineProductionWPF
             Visibility minimal = subAssy ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement element in new UIElement[] { gridKpi, bdFooter, bdScanCount, lstScans, bdBoxCount, bdTrialLegend, txtTrialLegend, btnPause })
                 element.Visibility = normal;
-            foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, txtOperator, btnSettingsSub, btnKeluarSub, btnContainer })
+            foreach (UIElement element in new UIElement[] { gridSubCards, txtStatusSub, bdOperator, btnSettingsSub, btnKeluarSub, btnContainer })
                 element.Visibility = minimal;
 
-            if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // only the main panel closes the app / sets the layout
+            if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // the container host header has them
+            // Terima Rak: the empty Model and Posisi + Part columns would only crowd the table
+            colBoxModel.Visibility = colBoxPosisi.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;
             if (subAssy && _tracker.IsPaused)
             {
                 // Sub Assy has no pace counter and no Jeda button: a pause left over from another line must not stop it
                 _tracker.Resume(DateTime.Now);
                 UpdatePauseButton();
             }
-            UpdateHeaderButtons();
 
             // Scan box: on top for normal products, at the bottom (under the cards) for Sub Assy.
             Grid.SetRow(txtScanTitle, subAssy ? 8 : 0);
@@ -55,11 +56,8 @@ namespace LineProductionWPF
         }
 
         private void btnContainer_Click(object sender, RoutedEventArgs e) => ContainerRequested?.Invoke();
-        private void btnBack1Line_Click(object sender, RoutedEventArgs e) => BackToSingleRequested?.Invoke();
-
-        /// <summary>"1 Line" (back from the container) shows on panel 1 of a Sub Assy container only.</summary>
-        private void UpdateHeaderButtons() =>
-            btnBack1Line.Visibility = _subAssyView && _containerMode && !IsSecondary ? Visibility.Visible : Visibility.Collapsed;
+        /// <summary>Asks the app to close (the KELUAR of the container host header).</summary>
+        public void RequestExit() => btnKeluar_Click(this, new RoutedEventArgs());
 
         // Sub Assy has two more header items (Pengaturan, KELUAR, checker), so the line name is smaller and wraps sooner.
         private void ApplySubAssyHeader(bool subAssy)
@@ -70,6 +68,16 @@ namespace LineProductionWPF
             // Sub Assy: the six buttons form two rows side by side, the date and clock go to the far right.
             Grid.SetColumn(pnlExit, subAssy ? 6 : 7);
             Grid.SetColumn(pnlClock, subAssy ? 7 : 6);
+            // Sub Assy: Cetak Ulang, Catatan/Kendala and Pengaturan stacked in one column, the operator block beside them
+            Move(btnCatatan, subAssy ? pnlCol4 : pnlCol5, 1);
+            Move(btnSettingsSub, subAssy ? pnlCol4 : pnlCol5, 2);
+        }
+
+        private static void Move(Button button, Panel target, int index)
+        {
+            if (button.Parent == target) return;
+            (button.Parent as Panel)?.Children.Remove(button);
+            target.Children.Insert(Math.Min(index, target.Children.Count), button);
         }
 
         /// <summary>
