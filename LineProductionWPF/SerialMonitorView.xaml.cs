@@ -140,6 +140,16 @@ namespace LineProductionWPF
         }
 
         // ---------------- receive ----------------
+        // IDEA, NOT BUILT (Sub Assy only, agreed with the owner, not decided in detail):
+        // Container view = several Sub Assy lines on one screen, one operator per line, one shared scan box. The ESP gets one
+        // push button per line (4, fewer when fewer Sub Assy lines run that day), all on THIS ONE COM port. A press sends one
+        // text line, e.g. "BTN A" / "BTN B" (or "A"), ended with the line ending chosen in Pengaturan. Here the text should be
+        // split into lines (the port can deliver half a line, see ReadExisting) and each complete line raised as an event,
+        // e.g. ButtonPressed(char button). The Container host maps button A = slot 1, B = slot 2, ... and does for that slot
+        // what Cetak Ulang's first print does (print the label of the last closed box of that line that is still unprinted).
+        // Today this port is display-only: nothing is sent or acted on. Normal (non Sub Assy) lines must not react to it.
+        // Open points: the exact text the ESP sends, button debounce (ignore a repeat within ~1 s), and what a press does when
+        // that line has no unprinted box (show a notice in that panel, print nothing).
         private void Port_DataReceived(object sender, SerialDataReceivedEventArgs e)
         {
             var port = (SerialPort)sender;
