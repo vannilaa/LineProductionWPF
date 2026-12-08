@@ -14,6 +14,10 @@
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
+        <!-- "below target" badge of the per-Jam table; the Sub Assy view swaps in softer colours -->
+        <SolidColorBrush x:Key="ShortBadgeBack" Color="#DC2626"/>
+        <SolidColorBrush x:Key="ShortBadgeText" Color="White"/>
+
         <Style x:Key="HeaderButton" TargetType="Button" BasedOn="{StaticResource AppButton}">
             <!-- compact 2 x 2 block: fixed size so all four buttons are equal and the header stays low -->
             <Setter Property="Width" Value="120"/>
@@ -372,14 +376,11 @@
                             Click="btnCatatan_Click"/>
                         <Button x:Name="btnPause" Content="Jeda Counter" Style="{StaticResource StopButton}"
                             Click="btnPause_Click"/>
-                        <!-- Sub Assy only: operator and name, as high as the three stacked buttons (3 x 36) -->
-                        <Border x:Name="bdOperator" Visibility="Collapsed" Height="108" Width="140" Margin="3,0"
-                                Background="#F3F4F6" CornerRadius="6" Padding="4">
-                            <Viewbox StretchDirection="DownOnly">
-                                <TextBlock x:Name="txtOperator" FontSize="22" FontWeight="SemiBold"
-                                       TextAlignment="Center" MaxWidth="130" TextWrapping="Wrap"
-                                       Foreground="{Binding Foreground, ElementName=txtChecker}"/>
-                            </Viewbox>
+                        <!-- Sub Assy only: operator and name on one line -->
+                        <Border x:Name="bdOperator" Visibility="Collapsed" Height="30" MaxWidth="190" Margin="3,0"
+                                Background="#F3F4F6" CornerRadius="6" Padding="8,0">
+                            <TextBlock x:Name="txtOperator" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
                         </Border>
                     </StackPanel>
 
@@ -648,8 +649,8 @@
                                                                     <Setter Property="TextElement.Foreground" Value="White"/>
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding ActualKind}" Value="Short">
-                                                                    <Setter Property="Background" Value="#DC2626"/>
-                                                                    <Setter Property="TextElement.Foreground" Value="White"/>
+                                                                    <Setter Property="Background" Value="{DynamicResource ShortBadgeBack}"/>
+                                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource ShortBadgeText}"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>

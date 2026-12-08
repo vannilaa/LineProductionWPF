@@ -102,9 +102,35 @@ namespace LineProductionWPF
             // Sub Assy: the six buttons form two rows side by side, the date and clock go to the far right.
             Grid.SetColumn(pnlExit, subAssy ? 6 : 7);
             Grid.SetColumn(pnlClock, subAssy ? 7 : 6);
-            // Sub Assy: Cetak Ulang, Catatan/Kendala and Pengaturan stacked in one column, the operator block beside them
+            // Sub Assy: Cetak Ulang, Catatan/Kendala and Pengaturan as a row of icon buttons, the operator beside them
             Move(btnCatatan, subAssy ? pnlCol4 : pnlCol5, 1);
             Move(btnSettingsSub, subAssy ? pnlCol4 : pnlCol5, 2);
+            pnlCol4.Orientation = subAssy ? Orientation.Horizontal : Orientation.Vertical;
+            IconButton(btnCetakUlang, subAssy, "\uE749", "Cetak Ulang", "Cetak Ulang");              // printer
+            IconButton(btnCatatan, subAssy, "\uE70F", "Catatan/Kendala", "Catatan/Kendala");         // pencil
+            IconButton(btnSettingsSub, subAssy, "\uE713", "\u2699 Pengaturan", "Pengaturan");        // gear
+            // past hours below target: soft red, so the table does not compete with real warnings
+            Resources["ShortBadgeBack"] = new SolidColorBrush(subAssy ? Color.FromRgb(0xFE, 0xE2, 0xE2) : Color.FromRgb(0xDC, 0x26, 0x26));
+            Resources["ShortBadgeText"] = new SolidColorBrush(subAssy ? Color.FromRgb(0x99, 0x1B, 0x1B) : Colors.White);
+        }
+
+        // Icon only (the name is in the tooltip), or back to the normal text button.
+        private static void IconButton(Button button, bool icon, string glyph, string text, string name)
+        {
+            button.Content = icon ? glyph : text;
+            button.ToolTip = icon ? name : null;
+            if (icon)
+            {
+                button.FontFamily = new FontFamily("Segoe MDL2 Assets");
+                button.FontSize = 18;
+                button.Width = 40;
+            }
+            else
+            {
+                button.ClearValue(Control.FontFamilyProperty);
+                button.ClearValue(Control.FontSizeProperty);
+                button.ClearValue(FrameworkElement.WidthProperty);
+            }
         }
 
         private static void Move(Button button, Panel target, int index)

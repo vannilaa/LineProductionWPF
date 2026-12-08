@@ -160,7 +160,10 @@ namespace LineProductionWPF
         {
             string checker = _line != null ? AppSettings.Current.CheckerFor(_line.MapCode) : "";
             txtChecker.Text = "Checker: " + (checker.Length > 0 ? checker : "BELUM DIISI");
-            txtOperator.Text = "Operator:\n" + (checker.Length > 0 ? checker : "BELUM DIISI");   // Sub Assy header
+            txtOperator.Text = "Operator: " + (checker.Length > 0 ? checker : "belum diisi");   // Sub Assy header
+            txtOperator.ToolTip = txtOperator.Text;
+            // empty is amber there, not red: with several panels, red is kept for real problems
+            txtOperator.Foreground = new SolidColorBrush(checker.Length > 0 ? Color.FromRgb(0x37, 0x41, 0x51) : Color.FromRgb(0xB4, 0x53, 0x09));
             txtChecker.Foreground = checker.Length > 0
                 ? new SolidColorBrush(Color.FromRgb(0x37, 0x41, 0x51))
                 : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
