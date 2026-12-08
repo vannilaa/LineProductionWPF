@@ -22,8 +22,11 @@ namespace LineProductionWPF
         private const double LabelWidth = 9.0 * CmToPx;   // ≈ 340 px
         private const double LabelHeight = 6.0 * CmToPx;   // ≈ 227 px
 
-        // Sub Assy prints on a 75 mm thermal roll (POS-80 with cutter): the same layout, scaled to the roll width.
+        // Sub Assy prints on a 75 mm thermal roll (POS-80 with cutter), one label = 75 x 55 mm: the same layout, made a
+        // bit taller than 90 x 60 and scaled to the roll width.
         private const double RollWidth = 7.5 * CmToPx;
+        private const double RollLength = 5.5 * CmToPx;
+        private const double SubAssyHeight = LabelWidth * 55.0 / 75.0;
 
         // Manual fine-tune (mm) applied after the driver offset correction.
         // Positive Y moves the print DOWN, negative moves it UP. Leave 0 unless still off.
@@ -89,9 +92,9 @@ namespace LineProductionWPF
                 var expected = new Size(LabelWidth, LabelHeight);
                 Size pageSize = expected;
                 bool sizeChanged = false;
-                // Sub Assy keeps the roll paper set in the driver: only its width matters, the length follows the label.
+                // Sub Assy keeps the roll width set in the driver and asks it for a 55 mm long page.
                 PrintTicket? ticket = subAssy
-                    ? SafeTicket(() => queue.UserPrintTicket ?? queue.DefaultPrintTicket)
+                    ? PrepareRollTicket(queue)
                     : PrepareTicket(queue, expected, out pageSize, out sizeChanged);
                 if (ticket != null)
                     dialog.PrintTicket = ticket;
@@ -120,9 +123,9 @@ namespace LineProductionWPF
                 double targetH = dialog.PrintableAreaHeight > 0 ? dialog.PrintableAreaHeight : LabelHeight;
                 if (subAssy)
                 {
-                    // never wider than the paper; a roll has no fixed page height
+                    // never wider than the paper; the height follows the 75 x 55 shape
                     targetW = Math.Min(dialog.PrintableAreaWidth > 0 ? dialog.PrintableAreaWidth : RollWidth, RollWidth);
-                    targetH = targetW * LabelHeight / LabelWidth;
+                    targetH = targetW * SubAssyHeight / LabelWidth;
                 }
 
                 var visual = BuildLabel(
@@ -222,10 +225,12 @@ namespace LineProductionWPF
             // Sub Assy is scaled down to the roll: thicker lines so they do not print dotted
             double lineThickness = subAssy ? 2 : 1.5;
 
+            double height = subAssy ? SubAssyHeight : LabelHeight;
+
             var root = new Border
             {
                 Width = LabelWidth,
-                Height = LabelHeight,
+                Height = height,
                 Background = Brushes.White,
                 // safe print margin so borders are never cut off; a roll already has unprinted edges, so Sub Assy needs less
                 Padding = subAssy ? new Thickness(2) : new Thickness(8, 6, 8, 6)
@@ -613,8 +618,8 @@ namespace LineProductionWPF
             frame.Child = grid;
             root.Child = frame;
 
-            root.Measure(new Size(LabelWidth, LabelHeight));
-            root.Arrange(new Rect(0, 0, LabelWidth, LabelHeight));
+            root.Measure(new Size(LabelWidth, height));
+            root.Arrange(new Rect(0, 0, LabelWidth, height));
             root.UpdateLayout();
 
             return root;
@@ -697,6 +702,28 @@ namespace LineProductionWPF
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             RenderOptions.SetEdgeMode(img, EdgeMode.Aliased);
             return img;
+        }
+
+        /// <summary>
+        /// The driver's roll paper with the page length set to 55 mm. A driver that refuses (or would change the width)
+        /// keeps its own paper setting.
+        /// </summary>
+        private static PrintTicket? PrepareRollTicket(PrintQueue queue)
+        {
+            PrintTicket? current = SafeTicket(() => queue.UserPrintTicket ?? queue.DefaultPrintTicket);
+            if (current?.PageMediaSize?.Width is not double width) return current;
+            try
+            {
+                PrintTicket wanted = current.Clone();
+                wanted.PageMediaSize = new PageMediaSize(width, RollLength);
+                PrintTicket validated = queue.MergeAndValidatePrintTicket(current, wanted).ValidatedPrintTicket;
+                return validated.PageMediaSize?.Width is double got && IsRollWidth(got * 25.4 / 96.0) ? validated : current;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("BoxLabelPrinter.PrepareRollTicket", ex);
+                return current;
+            }
         }
 
         private static PrintTicket? PrepareTicket(PrintQueue queue, Size expected, out Size pageSize, out bool sizeChanged)
