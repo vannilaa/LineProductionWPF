@@ -30,8 +30,11 @@ namespace LineProductionWPF
         private readonly TextBlock _txtEspStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0), Foreground = Brushes.DimGray };
         private readonly TextBlock _txtError = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
+        private readonly bool _subAssy;   // Sub Assy prints on a 75 mm roll, other lines on 90 x 60 mm labels
+
         public SettingsWindow(SerialMonitorView serial, KanbanLine? line, bool subAssy)
         {
+            _subAssy = subAssy;
             _role = AppSettings.RoleName(subAssy);
             _serial = serial;
             _line = line;
@@ -147,11 +150,13 @@ namespace LineProductionWPF
                 ? (BoxLabelPrinter.DefaultPrinterName() is { Length: > 0 } d ? "Default Windows = " + d + ". " : "Tidak ada printer default Windows. ")
                 : "";
             string effective = name.Length > 0 ? name : BoxLabelPrinter.DefaultPrinterName();
+            string wantedPaper = _subAssy ? "Kertas roll 75 mm" : "Kertas 90 × 60 mm";
+            bool paperOk = effective.Length > 0 && (_subAssy ? BoxLabelPrinter.HasRollPaper(effective) : BoxLabelPrinter.HasLabelPaper(effective));
             string paper = effective.Length == 0 ? ""
-                         : BoxLabelPrinter.HasLabelPaper(effective) ? "  ·  Kertas 90 × 60 mm"
-                         : "  ·  Kertas BUKAN 90 × 60 mm";
+                         : paperOk ? "  ·  " + wantedPaper
+                         : "  ·  Bukan " + wantedPaper.ToLowerInvariant();
             _txtPrinterStatus.Text = which + "Status: " + status + paper;
-            _txtPrinterStatus.Foreground = status == "Siap" && paper.EndsWith("Kertas 90 × 60 mm") ? Brushes.ForestGreen : Brushes.Firebrick;
+            _txtPrinterStatus.Foreground = status == "Siap" && paperOk ? Brushes.ForestGreen : Brushes.Firebrick;
         }
 
         // ---------------- ESP port ----------------

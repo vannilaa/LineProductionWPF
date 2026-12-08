@@ -22,6 +22,9 @@ namespace LineProductionWPF
         private const double LabelWidth = 9.0 * CmToPx;   // ≈ 340 px
         private const double LabelHeight = 6.0 * CmToPx;   // ≈ 227 px
 
+        // Sub Assy prints on a 75 mm thermal roll (POS-80 with cutter): the same layout, scaled to the roll width.
+        private const double RollWidth = 7.5 * CmToPx;
+
         // Manual fine-tune (mm) applied after the driver offset correction.
         // Positive Y moves the print DOWN, negative moves it UP. Leave 0 unless still off.
         private const double NudgeXMm = 0.0;
@@ -34,7 +37,7 @@ namespace LineProductionWPF
             Printed,
             /// <summary>No printer (chosen one not installed / no default), or it is offline / paused / in error.</summary>
             PrinterNotReady,
-            /// <summary>The driver's paper size is not 90 x 60 mm, so the label was not printed.</summary>
+            /// <summary>The driver's paper is not 90 x 60 mm (Sub Assy: not a 75 / 80 mm roll), so the label was not printed.</summary>
             PaperMismatch,
             /// <summary>Printing threw an error.</summary>
             Failed
@@ -84,19 +87,30 @@ namespace LineProductionWPF
                 var dialog = new PrintDialog { PrintQueue = queue };
 
                 var expected = new Size(LabelWidth, LabelHeight);
-                PrintTicket? ticket = PrepareTicket(queue, expected, out Size pageSize, out bool sizeChanged);
+                Size pageSize = expected;
+                bool sizeChanged = false;
+                // Sub Assy keeps the roll paper set in the driver: only its width matters, the length follows the label.
+                PrintTicket? ticket = subAssy
+                    ? SafeTicket(() => queue.UserPrintTicket ?? queue.DefaultPrintTicket)
+                    : PrepareTicket(queue, expected, out pageSize, out sizeChanged);
                 if (ticket != null)
                     dialog.PrintTicket = ticket;
+
+                if (subAssy && ticket?.PageMediaSize?.Width is double rollWidth)
+                {
+                    pageSize = new Size(rollWidth, ticket.PageMediaSize.Height ?? 0);
+                    sizeChanged = !IsRollWidth(rollWidth * 25.4 / 96.0);
+                }
 
                 if (sizeChanged)
                 {
                     if (!askOnPaperMismatch) return PrintResult.PaperMismatch;
 
+                    string wanted = subAssy ? "kertas roll lebar 75 mm" : "90 x 60 mm";
                     string msg = string.Format(CultureInfo.CurrentCulture,
-                        "Driver printer memakai ukuran kertas {0:0.#} x {1:0.#} mm, bukan {2:0.#} x {3:0.#} mm.\n\n" +
-                        "Atur ukuran kertas di Printer Preferences menjadi {2:0.#} x {3:0.#} mm supaya hasil tidak terpotong.\n\nTetap cetak?",
-                        pageSize.Width * 25.4 / 96.0, pageSize.Height * 25.4 / 96.0,
-                        expected.Width * 25.4 / 96.0, expected.Height * 25.4 / 96.0);
+                        "Driver printer memakai ukuran kertas {0:0.#} x {1:0.#} mm, bukan {2}.\n\n" +
+                        "Atur ukuran kertas di Printer Preferences menjadi {2} supaya hasil tidak terpotong.\n\nTetap cetak?",
+                        pageSize.Width * 25.4 / 96.0, pageSize.Height * 25.4 / 96.0, wanted);
                     if (MessageBox.Show(msg, "Ukuran kertas berbeda", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                         return PrintResult.PaperMismatch;
                 }
@@ -104,6 +118,12 @@ namespace LineProductionWPF
                 // Read the printer's actual printable area before building/scaling.
                 double targetW = dialog.PrintableAreaWidth > 0 ? dialog.PrintableAreaWidth : LabelWidth;
                 double targetH = dialog.PrintableAreaHeight > 0 ? dialog.PrintableAreaHeight : LabelHeight;
+                if (subAssy)
+                {
+                    // never wider than the paper; a roll has no fixed page height
+                    targetW = Math.Min(dialog.PrintableAreaWidth > 0 ? dialog.PrintableAreaWidth : RollWidth, RollWidth);
+                    targetH = targetW * LabelHeight / LabelWidth;
+                }
 
                 var visual = BuildLabel(
                     customer, model, jobNo, partNumber, productName,
@@ -774,6 +794,18 @@ namespace LineProductionWPF
         private static PrintTicket? SafeTicket(Func<PrintTicket?> get)
         {
             try { return get(); } catch { return null; }
+        }
+
+        /// <summary>A 75 / 80 mm thermal roll (drivers report 72 to 80 mm).</summary>
+        private static bool IsRollWidth(double mm) => mm >= 70 && mm <= 82;
+
+        /// <summary>True when the printer's driver paper is a 75 / 80 mm roll (Sub Assy labels).</summary>
+        public static bool HasRollPaper(string name)
+        {
+            var q = FindQueue(name);
+            if (q == null) return false;
+            var ticket = SafeTicket(() => q.UserPrintTicket ?? q.DefaultPrintTicket);
+            return ticket?.PageMediaSize?.Width is double width && IsRollWidth(width * 25.4 / 96.0);
         }
 
         /// <summary>90 × 60 mm either way round. Tolerance 4 mm covers inch-rounded sizes (2.4 × 3.5 in = 61 × 88.9 mm).</summary>
