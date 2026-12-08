@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace LineProductionWPF
@@ -67,6 +68,25 @@ namespace LineProductionWPF
             txtScan.FontSize = subAssy ? 18 : SystemFonts.MessageFontSize;
             colScan.Width = new GridLength(subAssy ? 300 : 200);
             ApplySubAssyHeader(subAssy);
+        }
+
+        // An empty WPF DataGrid has no horizontal scrollbar: only the rows give it a width to scroll. So the rows area gets
+        // the width of the columns as its minimum (needs CanContentScroll="False", set in the XAML).
+        private void dgvTerimaBox_LayoutUpdated(object? sender, EventArgs e)
+        {
+            if (FindDescendant<DataGridRowsPresenter>(dgvTerimaBox) is not { } rows || VisualTreeHelper.GetParent(rows) is not ItemsPresenter area) return;
+            double width = _subAssyView ? dgvTerimaBox.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth) : 0;
+            if (Math.Abs(area.MinWidth - width) > 0.5) area.MinWidth = width;
+        }
+
+        private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                if ((child as T ?? FindDescendant<T>(child)) is { } found) return found;
+            }
+            return null;
         }
 
         private void btnContainer_Click(object sender, RoutedEventArgs e) => ContainerRequested?.Invoke();

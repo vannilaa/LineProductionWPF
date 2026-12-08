@@ -810,6 +810,7 @@
                             <TextBlock x:Name="txtTrialLegend" Text="  Trial" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
                         </StackPanel>
                         <DataGrid x:Name="dgvTerimaBox"
+                                  ScrollViewer.CanContentScroll="False" LayoutUpdated="dgvTerimaBox_LayoutUpdated"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
                                   CanUserAddRows="False"
