@@ -211,6 +211,9 @@ namespace LineProductionWPF
                         prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses
                         checkerName: checker,
                         qrModelPartNumber: p.Job.QrModelPartNumber,
+                        subAssy: p.Job.IsSubAssy,
+                        posisiPart: p.Job.PosisiPart,
+                        note: p.Job.Note,
                         sparePart: closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)));
                     autoPrintStatus = BoxLabelPrinter.Describe(printResult);
                     bool thisMissing = printResult != BoxLabelPrinter.PrintResult.Printed;

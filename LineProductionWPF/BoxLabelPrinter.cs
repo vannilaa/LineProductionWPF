@@ -68,7 +68,10 @@ namespace LineProductionWPF
             bool askOnPaperMismatch = false,
             bool qrModelPartNumber = false,
             bool sparePart = false,
-            bool trial = false)
+            bool trial = false,
+            bool subAssy = false,
+            string posisiPart = "",
+            string note = "")
         {
             LastPrinterName = null;
             try
@@ -104,7 +107,7 @@ namespace LineProductionWPF
 
                 var visual = BuildLabel(
                     customer, model, jobNo, partNumber, productName,
-                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart, trial);
+                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart, trial, subAssy, posisiPart, note);
 
                 // If the printer's printable area is portrait (taller than wide),
                 // rotate the 90x60mm landscape label 90° so it fills the page without top/bottom whitespace.
@@ -193,7 +196,7 @@ namespace LineProductionWPF
             string customer, string model, string jobNo,
             string partNumber, string productName,
             int qtyPerBox, string boxSerial, string lineName, DateTime prodDate,
-            string checkerName, bool qrModelPartNumber = false, bool sparePart = false, bool trial = false)
+            string checkerName, bool qrModelPartNumber, bool sparePart, bool trial, bool subAssy, string posisiPart, string note)
         {
             var borderBrush = Brushes.Black;
             const double lineThickness = 1.5;
@@ -228,7 +231,7 @@ namespace LineProductionWPF
             };
             customerBorder.Child = new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(customer) ? "PT. TOYOTA MOTOR MANUFACTURING INDONESIA" : customer,
+                Text = customer,
                 FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.Black,
@@ -236,7 +239,7 @@ namespace LineProductionWPF
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             Grid.SetRow(customerBorder, 0);
-            grid.Children.Add(customerBorder);
+            if (!subAssy) grid.Children.Add(customerBorder);   // Sub Assy labels have no customer row
 
             // ── Row 1: Model + Job No | Part Number + Product Name [| QR] ───────
             // The left column has the same 0.28* width as the QTY / Prod Date column of row 2, so the vertical line
@@ -290,7 +293,10 @@ namespace LineProductionWPF
                     }
                 });
             }
-            leftTopBorder.Child = leftTopStack;
+            // Sub Assy: model with position + part under it (320 px label: the left column is about 80 px inside)
+            leftTopBorder.Child = subAssy
+                ? FitText(80, (string.IsNullOrWhiteSpace(model) ? "-" : model, 17), (posisiPart, 13))
+                : leftTopStack;
             Grid.SetColumn(leftTopBorder, 0);
             row1.Children.Add(leftTopBorder);
 
@@ -327,7 +333,10 @@ namespace LineProductionWPF
                     Margin = new Thickness(0, 2, 0, 0)
                 });
             }
-            rightTopBorder.Child = rightTopStack;
+            // Sub Assy: "item code | note" with the item name under it
+            rightTopBorder.Child = subAssy
+                ? FitText(220, (string.IsNullOrWhiteSpace(note) ? partNumber : partNumber + " | " + note.Trim(), 17), (productName, 12))
+                : rightTopStack;
             Grid.SetColumn(rightTopBorder, 0);
             row1Right.Children.Add(rightTopBorder);
 
@@ -348,6 +357,7 @@ namespace LineProductionWPF
                 row1Right.Children.Add(qrTopBorder);
             }
 
+            if (subAssy) row1.Height = 82;   // fixed, so long texts shrink instead of pushing the QR row down
             Grid.SetRow(row1, 1);
             grid.Children.Add(row1);
 
@@ -590,6 +600,26 @@ namespace LineProductionWPF
             root.UpdateLayout();
 
             return root;
+        }
+
+        /// <summary>Centred bold lines that wrap at <paramref name="width"/> and shrink together when too high for the cell.</summary>
+        private static Viewbox FitText(double width, params (string Text, double Size)[] lines)
+        {
+            var stack = new StackPanel { Width = width };
+            foreach (var (text, size) in lines)
+            {
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                stack.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    FontSize = size,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Brushes.Black,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+            return new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = stack };
         }
 
         private static readonly QRCodeGenerator _qrGenerator = new QRCodeGenerator();

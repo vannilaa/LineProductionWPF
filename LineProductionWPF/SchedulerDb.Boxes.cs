@@ -16,7 +16,10 @@ namespace LineProductionWPF
             DateTime ProdDate,
             bool QrModelPartNumber,
             bool SparePart,
-            bool Trial);
+            bool Trial,
+            bool SubAssy = false,
+            string PosisiPart = "",
+            string Note = "");
 
         public static BoxLabelData? LoadBoxForReprint(string boxSerial, string lineCode)
         {

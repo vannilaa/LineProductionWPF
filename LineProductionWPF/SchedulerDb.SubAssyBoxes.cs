@@ -20,9 +20,9 @@ namespace LineProductionWPF
             using var cmd = con.CreateCommand();
             cmd.CommandText =
                 "SELECT TOP (1) ISNULL(sa.model, N''), b.barcode, ISNULL(sa.item_name, N''), b.qty_per_box, b.serial, " +
-                "       ISNULL(lp.name, N''), b.tanggal, b.spare_part " +
+                "       ISNULL(lp.name, N''), b.tanggal, b.spare_part, ISNULL(sa.position, N''), ISNULL(sa.part, N''), ISNULL(sa.note, N'') " +
                 "FROM dbo.box_sub_assy b " +
-                "OUTER APPLY (SELECT TOP (1) x.model, x.item_name FROM dbo.product_sub_assy x WHERE x.item_code = b.barcode) sa " +
+                "OUTER APPLY (SELECT TOP (1) x.model, x.item_name, x.position, x.part, x.note FROM dbo.product_sub_assy x WHERE x.item_code = b.barcode) sa " +
                 "LEFT JOIN dbo.line_production lp ON lp.map_code = b.map_code " +
                 "WHERE b.serial = @serial AND b.map_code = @lp";
             cmd.Parameters.AddWithValue("@serial", boxSerial);
@@ -42,7 +42,10 @@ namespace LineProductionWPF
                 ProdDate: r.GetDateTime(6),
                 QrModelPartNumber: false,
                 SparePart: r.GetBoolean(7),
-                Trial: false);
+                Trial: false,
+                SubAssy: true,
+                PosisiPart: new KanbanJob { Posisi = r.GetString(8).Trim(), Part = r.GetString(9).Trim() }.PosisiPart,
+                Note: r.GetString(10).Trim());
         }
 
         private static BoxSpecialState? LoadSubAssyBoxState(SqlConnection con, string boxSerial, string lineCode)
