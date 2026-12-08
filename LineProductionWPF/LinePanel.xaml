@@ -714,7 +714,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn x:Name="colBoxPosisi" Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
+                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
                                 <DataGridTextColumn Header="Jumlah"      Binding="{Binding Jumlah}"     Width="0.8*" MinWidth="68"/>
                                 <DataGridTextColumn Header="Actual"      Binding="{Binding Discan}"     Width="0.8*" MinWidth="62"/>
 
@@ -853,16 +853,16 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn x:Name="colBoxModel" Header="Model"        Binding="{Binding Model}"       Width="1.0*">
+                                <DataGridTextColumn x:Name="colBoxModel" Header="Model"        Binding="{Binding Model}"       Width="1.0*" MinWidth="90">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
-                                <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="0.8*"/>
-                                <DataGridTextColumn Header="Jam Cetak" Binding="{Binding JamTutupBox}" Width="1.3*"/>
+                                <DataGridTextColumn x:Name="colBoxPosisi" Header="Posisi + Part" Binding="{Binding PosisiPart}" Width="1.4*" MinWidth="100" ElementStyle="{StaticResource WrapText}"/>
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Qty}" Width="0.8*" MinWidth="60"/>
+                                <DataGridTextColumn Header="Jam Cetak" Binding="{Binding JamTutupBox}" Width="1.3*" MinWidth="90"/>
                                 <!-- Label: print result of this session; red when the label still has to be printed -->
                                 <DataGridTextColumn Header="Label"        Binding="{Binding LabelStatus}" Width="1.3*" MinWidth="200"
                                                     CellStyle="{StaticResource LabelAlertCell}">
@@ -873,7 +873,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn x:Name="colBoxChecker" Header="Checker"      Binding="{Binding CheckerName}" Width="1.1*">
+                                <DataGridTextColumn x:Name="colBoxChecker" Header="Checker"      Binding="{Binding CheckerName}" Width="1.1*" MinWidth="90">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="TextWrapping"      Value="Wrap"/>
@@ -882,7 +882,7 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <!-- Status: default "Belum scan WHS" -->
-                                <DataGridTextColumn Header="Status"       Binding="{Binding Status}"      Width="1.5*"
+                                <DataGridTextColumn Header="Status"       Binding="{Binding Status}"      Width="1.5*" MinWidth="130"
                                                     CellStyle="{StaticResource StatusAlertCell}">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
@@ -892,7 +892,7 @@
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
                                 <!-- Jam Terima: left blank for now -->
-                                <DataGridTextColumn Header="Jam Terima"   Binding="{Binding JamTerima}"   Width="1.3*"/>
+                                <DataGridTextColumn Header="Jam Terima"   Binding="{Binding JamTerima}"   Width="1.3*" MinWidth="100"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         </DockPanel>

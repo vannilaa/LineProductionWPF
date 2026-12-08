@@ -37,6 +37,9 @@ namespace LineProductionWPF
             if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // the container host header has them
             // Terima Rak: the empty Model and Posisi + Part columns would only crowd the table
             colBoxModel.Visibility = colBoxPosisi.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;
+            // Sub Assy has no Tampilan Web tab; leave it first if it is the open one
+            if (subAssy && ReferenceEquals(tabMain.SelectedItem, tabWeb)) tabMain.SelectedIndex = 0;
+            tabWeb.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;
             if (subAssy && _tracker.IsPaused)
             {
                 // Sub Assy has no pace counter and no Jeda button: a pause left over from another line must not stop it
