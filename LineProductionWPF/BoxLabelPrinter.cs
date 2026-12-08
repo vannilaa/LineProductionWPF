@@ -219,14 +219,16 @@ namespace LineProductionWPF
             string checkerName, bool qrModelPartNumber, bool sparePart, bool trial, bool subAssy, string posisiPart, string note)
         {
             var borderBrush = Brushes.Black;
-            const double lineThickness = 1.5;
+            // Sub Assy is scaled down to the roll: thicker lines so they do not print dotted
+            double lineThickness = subAssy ? 2 : 1.5;
 
             var root = new Border
             {
                 Width = LabelWidth,
                 Height = LabelHeight,
                 Background = Brushes.White,
-                Padding = new Thickness(8, 6, 8, 6) // safe print margin so borders are never cut off
+                // safe print margin so borders are never cut off; a roll already has unprinted edges, so Sub Assy needs less
+                Padding = subAssy ? new Thickness(2) : new Thickness(8, 6, 8, 6)
             };
 
             var frame = new Border
@@ -475,14 +477,10 @@ namespace LineProductionWPF
                 BorderThickness = new Thickness(0, 0, 0, lineThickness),
                 Padding = new Thickness(3, 1, 3, 1)
             };
-            lineBorder.Child = new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(lineName) ? "-" : lineName,
-                FontSize = 14,
-                FontWeight = FontWeights.Bold,
-                TextAlignment = TextAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
+            // a long line name wraps (and shrinks beyond two lines) instead of being cut off
+            var lineText = FitText(118, (string.IsNullOrWhiteSpace(lineName) ? "-" : lineName, 14));
+            lineText.MaxHeight = 38;
+            lineBorder.Child = lineText;
             Grid.SetRow(lineBorder, 0);
             col2Grid.Children.Add(lineBorder);
 
