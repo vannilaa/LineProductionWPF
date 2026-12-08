@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Globalization;
 using System.Linq;
@@ -80,6 +81,9 @@ namespace LineProductionWPF
         public LinePanel()
         {
             InitializeComponent();
+            // The Visual Studio designer runs this constructor too (the window's XAML contains this panel): without
+            // this it reads the database and pops up the Checker window after a build or pull, with the app closed.
+            if (DesignerProperties.GetIsInDesignMode(this)) return;
             InitActivityLog();
             if (!_openedLogged) { _openedLogged = true; ActivityLog.Add("Info", "Aplikasi dibuka"); }
             serialMonitor.ButtonPressed += (button, sequence) => EspButton?.Invoke(button, sequence);
@@ -428,6 +432,7 @@ namespace LineProductionWPF
 
         private async void Panel_Loaded(object sender, RoutedEventArgs e)
         {
+            if (DesignerProperties.GetIsInDesignMode(this)) return;
             ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
             if (_started) return;
             _started = true;
