@@ -13,6 +13,8 @@ namespace LineProductionWPF
         private bool _subAssyView;
         private bool _hasPosisiPart;   // the current job has a posisi or a part: otherwise that header column is left out
 
+        private DataGridLength[]? _boxColumnWidths;   // the XAML widths of the Terima Box columns
+
         private void ApplySubAssyView(bool subAssy)
         {
             if (subAssy == _subAssyView) return;
@@ -37,6 +39,15 @@ namespace LineProductionWPF
             if (IsSecondary) btnKeluarSub.Visibility = btnContainer.Visibility = Visibility.Collapsed;   // the container host header has them
             // Terima Rak: the empty Model and Posisi + Part columns would only crowd the table
             colBoxModel.Visibility = colBoxPosisi.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;
+            // Terima Rak: fixed column widths, so a narrow panel always gets a horizontal scrollbar (star widths did not),
+            // and no legend under the table, which leaves the room for that scrollbar
+            _boxColumnWidths ??= dgvTerimaBox.Columns.Select(c => c.Width).ToArray();
+            for (int i = 0; i < _boxColumnWidths.Length; i++)
+            {
+                DataGridColumn column = dgvTerimaBox.Columns[i];
+                column.Width = subAssy ? new DataGridLength(column.MinWidth) : _boxColumnWidths[i];
+            }
+            pnlBoxLegend.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;
             // Sub Assy has no Tampilan Web tab; leave it first if it is the open one
             if (subAssy && ReferenceEquals(tabMain.SelectedItem, tabWeb)) tabMain.SelectedIndex = 0;
             tabWeb.Visibility = subAssy ? Visibility.Collapsed : Visibility.Visible;

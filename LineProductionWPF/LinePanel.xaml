@@ -803,7 +803,7 @@
                     <TabItem x:Name="tabTerima" Header="Terima Box / Pallet">
                         <DockPanel>
                         <!-- footnote: what the coloured rows mean -->
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
+                        <StackPanel x:Name="pnlBoxLegend" DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,4">
                             <Border Width="16" Height="16" Background="#E9D5FF" BorderBrush="#9333EA" BorderThickness="1" VerticalAlignment="Center"/>
                             <TextBlock Text="  Spare part" FontSize="13" Foreground="#6B7280" VerticalAlignment="Center"/>
                             <Border x:Name="bdTrialLegend" Width="16" Height="16" Background="#FEF08A" BorderBrush="#CA8A04" BorderThickness="1" VerticalAlignment="Center" Margin="16,0,0,0"/>
