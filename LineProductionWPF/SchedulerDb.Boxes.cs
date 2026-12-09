@@ -98,9 +98,6 @@ namespace LineProductionWPF
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                string posisi = r.GetString(3).Trim();
-                string part = r.GetString(4).Trim();
-                string posisiPart = string.Join(" - ", new[] { posisi, part }.Where(x => !string.IsNullOrWhiteSpace(x) && x != "-"));
                 DateTime closedAt = r.GetDateTime(5);
                 int printCount = Convert.ToInt32(r.GetValue(6));
 
@@ -109,7 +106,7 @@ namespace LineProductionWPF
                     BoxSerial = r.GetString(0).Trim(),
                     PartNumber = r.GetString(1).Trim(),
                     Model = r.GetString(2).Trim(),
-                    PosisiPart = posisiPart,
+                    PosisiPart = KanbanJob.JoinPosisiPart(r.GetString(3).Trim(), r.GetString(4).Trim()),
                     JamTutupBox = closedAt.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
                     PrintedInDb = printCount > 0,
                     ReprintCount = Convert.ToInt32(r.GetValue(7)),
