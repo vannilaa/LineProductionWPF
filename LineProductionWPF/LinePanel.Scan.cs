@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -16,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace LineProductionWPF
 {
-    // Scan panel: typing / scanning codes, the save queue, the popup and the box counters.
+    // Scan panel: typing / scanning codes, the save queue, the popup and the box counters. Saving one scan: LinePanel.SaveScan.cs.
     public partial class LinePanel
     {
         // ---------- scanning ----------
@@ -131,184 +130,6 @@ namespace LineProductionWPF
             finally
             {
                 _scanBusy = false;
-            }
-        }
-
-        // The jobs list is replaced by every database read, so the job is matched by value, not by reference.
-        private bool IsActive(PendingScan p) =>
-            ReferenceEquals(p.Line, _line) && p.Date == _date && _current != null &&
-            _current.Urutan == p.Job.Urutan && _current.Barcode == p.Job.Barcode;
-
-        private async Task SaveScan(PendingScan p)
-        {
-            // Manual entry "[model];[partnumber];[barcode]" (no stickers printed): the same text is entered for every SAP pack.
-            bool manual = SchedulerDb.TryParseManualEntry(p.Code, out string mModel, out string mPart, out string mBarcode);
-            // A Sub Assy job is scanned with its item code, once per pack. A pack code (manual or Sub Assy) may repeat.
-            bool subAssy = p.Job.IsSubAssy;
-            bool pack = manual || subAssy;
-            if (!pack && IsActive(p) && _allScanned.Contains(p.Code))
-            {
-                const string warning = "Item ini sudah discan pada sesi ini.";
-                txtStatus.Text = "PERINGATAN: " + warning;
-                ActivityLog.Add("Peringatan", warning + " " + p.Code + By(p.Line.MapCode));
-                ShowScanPopup(warning, p.Code, ScanOutcome.AlreadyScanned);
-                System.Media.SystemSounds.Beep.Play();
-                return;
-            }
-
-            try
-            {
-                txtStatus.Text = "Menyimpan scan...";
-                // SAME BARCODE IN MORE THAN ONE ROW: the scan is checked against this row's sticker range, while the box
-                // (and the planned total that closes the last spare-part box) belongs to the whole barcode.
-                string checkerOnDuty = AppSettings.Current.CheckerFor(p.Line.MapCode);
-                ScanResult result = await Task.Run(() => subAssy
-                    ? SchedulerDb.RecordSubAssyScan(p.Date, p.Line.MapCode, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
-                    : manual
-                    ? SchedulerDb.RecordManualScan(p.Date, p.Line.MapCode, p.Job.Barcode, mModel, mPart, mBarcode, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart)
-                    : SchedulerDb.RecordStickerScan(p.Date, p.Line.MapCode, p.Job.Barcode, p.Code, p.Job.QtyPerBox,
-                        p.Job.BarcodeTotalJumlah, p.Job.FirstNo, p.Job.LastNo, p.Job.Jumlah, checkerOnDuty, p.Job.IsSparePart));
-
-                if (!result.Saved)
-                {
-                    ActivityLog.Add("Ditolak", p.Code + ": " + result.Message + By(p.Line.MapCode));
-                    txtStatus.Text = result.Message;
-                    ShowScanPopup(result.Message, p.Code, result.Outcome);
-                    System.Media.SystemSounds.Beep.Play();
-                    return;
-                }
-
-                _scanVersion++;
-                ActivityLog.Add("Scan", (pack ? (manual ? "Manual " : "Sub Assy ") + p.Code + " x" + result.ItemsSaved : p.Code) + " -> " + p.Job.PartNumber + " box " + result.BoxSerial + " oleh " + (checkerOnDuty.Length > 0 ? checkerOnDuty : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)") + LineTag());
-                _lastRead = DateTime.MinValue;   // refresh the actual production count right away
-
-                // A box was just closed in the database: print its label now, even if the operator switched job
-                // meanwhile (otherwise a closed box would be left without a label). Auto-print never shows a popup;
-                // a skipped/failed print is shown in the Label column so it can be printed from Cetak Ulang.
-                string? autoPrintStatus = null;
-                bool labelMissing = false;
-                string? printLogError = null;
-                IReadOnlyList<string> closedBoxes = result.ClosedBoxSerials
-                    ?? (result.ScansInOpenBox == 0 && result.CompletedBoxes > 0 ? new[] { result.BoxSerial } : Array.Empty<string>());
-                var closedLabelStatus = new Dictionary<string, string>();
-                foreach (string closedSerial in closedBoxes)
-                {
-                    if (string.IsNullOrEmpty(closedSerial) || !p.Job.CetakBox) continue;
-                    string checker = AppSettings.Current.CheckerFor(p.Line.MapCode);
-                    var printResult = BoxLabelPrinter.Print(
-                        customer: p.Job.Customer,
-                        model: p.Job.Model,
-                        jobNo: p.Job.JobNo,
-                        // No part number on the product: the barcode, same as Cetak Ulang (LoadBoxForReprint), so both labels match.
-                        partNumber: string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber,
-                        productName: p.Job.ProductName,
-                        // A box closed before the last one of a manual entry is a full box.
-                        qtyPerBox: closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        boxSerial: closedSerial,
-                        lineName: p.Line.Name,
-                        prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses
-                        checkerName: checker,
-                        qrModelPartNumber: p.Job.QrModelPartNumber,
-                        subAssy: p.Job.IsSubAssy,
-                        posisiPart: p.Job.PosisiPart,
-                        note: p.Job.Note,
-                        sparePart: closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)));
-                    autoPrintStatus = BoxLabelPrinter.Describe(printResult);
-                    bool thisMissing = printResult != BoxLabelPrinter.PrintResult.Printed;
-                    labelMissing |= thisMissing;
-                    _labelStatus[closedSerial] = autoPrintStatus;
-                    closedLabelStatus[closedSerial] = autoPrintStatus;
-                    ActivityLog.Add(thisMissing ? "Peringatan" : "Box", "Box " + closedSerial + " ditutup, label: " + autoPrintStatus + By(p.Line.MapCode));
-                    if (thisMissing) System.Media.SystemSounds.Exclamation.Play();
-                    else
-                    {
-                        // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
-                        string serial = closedSerial, printer = BoxLabelPrinter.LastPrinterName ?? "";
-                        string lineId = p.Line.MapCode;
-                        try
-                        {
-                            await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineId, checker, printer, null, null));
-                            ActivityLog.Add("Cetak", "Cetak pertama label box " + serial + " (otomatis) di " + (printer.Length > 0 ? printer : "printer") + By(lineId));
-                        }
-                        catch (Exception ex)
-                        {
-                            printLogError = ex.Message;
-                            AppLog.Error("RecordBoxPrint " + serial, ex);
-                            ActivityLog.Add("Error", "Label box " + serial + " tercetak, tapi riwayat cetak gagal disimpan: " + ex.Message);
-                        }
-                    }
-                }
-
-                // The job may have changed during the database call: the scan is saved, but this panel is another job's.
-                if (!IsActive(p)) return;
-
-                if (!pack) _allScanned.Add(p.Code);
-                _scanHistory.Add(p.Code);
-                _scanHistoryPosition = _scanHistory.Count;
-                _scanHistoryDraft = "";
-
-                // The previous box's list is still on screen (held for a moment): the next scan starts the new list now.
-                if (_clearListTimer.IsEnabled)
-                {
-                    _clearListTimer.Stop();
-                    _scans.Clear();
-                }
-                string listText = pack ? p.Code + "  (x" + result.ItemsSaved + ")" : p.Code;
-                _scans.Add(listText);
-                lstScans.ScrollIntoView(listText);
-
-                // The database is authoritative: a box holds qty_per_box individual sticker scans.
-                _scansInBox = result.ScansInOpenBox;
-                _boxName = result.BoxSerial;                                        // the box this scan went into
-                _boxFull = result.ScansInOpenBox == 0 && result.CompletedBoxes > 0; // that box is now complete
-                _boxCount = result.CompletedBoxes;
-
-                // A box was just completed: the list on screen is emptied after a short hold (so the last scan stays visible
-                // for a moment) and the next box starts with a clean list.
-                // Only the visible list is cleared; _allScanned (the "already scanned this session" check) is kept.
-                if (closedBoxes.Count > 0)
-                {
-                    _clearListTimer.Stop();
-                    _clearListTimer.Start();
-                }
-                foreach (string closedSerial in closedBoxes)
-                {
-                    // Add the completed box to the Terima Box / Pallet grid.
-                    _terimaBoxRows.Insert(0, new ScannedBoxRow
-                    {
-                        BoxSerial = closedSerial,
-                        PartNumber = p.Job.PartNumber,
-                        Model = p.Job.Model,
-                        PosisiPart = p.Job.PosisiPart,
-                        // same qty as printed on the label: the last box of the scan may be a leftover box
-                        Qty = closedSerial == result.BoxSerial && result.ScansInBox > 0 ? result.ScansInBox : p.Job.QtyPerBox,
-                        IsSparePart = closedSerial == result.BoxSerial && (p.Job.IsSparePart || (result.ScansInBox > 0 && result.ScansInBox < p.Job.QtyPerBox)),
-                        JamTutupBox = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
-                        LabelStatus = closedLabelStatus.TryGetValue(closedSerial, out string? st) ? st : "",
-                        CheckerName = checkerOnDuty,
-                        // Status defaults to "Belum scan WHS"; JamTerima left blank.
-                    });
-                }
-
-                txtStatus.Text = labelMissing
-                    ? result.Message + "  —  Label box " + result.BoxSerial + " TIDAK tercetak (" + autoPrintStatus + "). Cetak lewat Cetak Ulang."
-                    : printLogError != null
-                        ? result.Message + "  —  Label tercetak, tapi riwayat cetak gagal disimpan: " + printLogError
-                        : result.Message;
-                UpdateScanCounters();
-                ReportScan(!labelMissing, (string.IsNullOrWhiteSpace(p.Job.PartNumber) || p.Job.PartNumber == "-" ? p.Job.Barcode : p.Job.PartNumber)
-                    + " · box " + result.BoxSerial + (labelMissing ? " · LABEL BELUM TERCETAK" : ""));
-            }
-            catch (Exception ex)
-            {
-                // Nothing was saved: tell the operator to scan this item again.
-                string message = "Gagal menyimpan scan, scan ulang item ini. (" + ex.Message + ")";
-                AppLog.Error("SaveScan " + p.Code, ex);
-                txtStatus.Text = message;
-                ShowScanPopup(message, p.Code, ScanOutcome.Error);
-                System.Media.SystemSounds.Hand.Play();
             }
         }
 

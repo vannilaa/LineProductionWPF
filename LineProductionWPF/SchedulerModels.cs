@@ -23,7 +23,10 @@ namespace LineProductionWPF
         public string Model { get; set; } = "";
 
         /// <summary>Position + part, e.g. "F - COVER". Whatever is missing is left out.</summary>
-        public string PosisiPart => string.Join(" - ", new[] { Posisi, Part }.Where(x => !string.IsNullOrWhiteSpace(x) && x != "-"));
+        public string PosisiPart => JoinPosisiPart(Posisi, Part);
+
+        public static string JoinPosisiPart(string posisi, string part) =>
+            string.Join(" - ", new[] { posisi, part }.Where(x => !string.IsNullOrWhiteSpace(x) && x != "-"));
         public int Jumlah { get; set; }          // planned quantity of this job
         public int Target { get; set; }          // rate: pcs per hour (product.target_per_jam)
         public int Discan { get; set; }          // scanned on the line so far

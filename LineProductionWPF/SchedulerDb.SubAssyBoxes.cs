@@ -44,7 +44,7 @@ namespace LineProductionWPF
                 SparePart: r.GetBoolean(7),
                 Trial: false,
                 SubAssy: true,
-                PosisiPart: new KanbanJob { Posisi = r.GetString(8).Trim(), Part = r.GetString(9).Trim() }.PosisiPart,
+                PosisiPart: KanbanJob.JoinPosisiPart(r.GetString(8).Trim(), r.GetString(9).Trim()),
                 Note: r.GetString(10).Trim());
         }
 
