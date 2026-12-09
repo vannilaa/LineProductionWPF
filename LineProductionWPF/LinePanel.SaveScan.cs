@@ -151,7 +151,7 @@ namespace LineProductionWPF
                     qtyPerBox: box.Qty,
                     boxSerial: box.Serial,
                     lineName: p.Line.Name,
-                    prodDate: _date,    // schedule date = box.tanggal, same date a reprint uses
+                    prodDate: p.Date,   // schedule date = box.tanggal, same date a reprint uses (not _date: it changes at midnight)
                     checkerName: checker,
                     qrModelPartNumber: p.Job.QrModelPartNumber,
                     subAssy: p.Job.IsSubAssy,
