@@ -42,6 +42,9 @@ namespace LineProductionWPF
         };
 
         private readonly string _lineId;
+        private readonly bool _subAssyLine;      // opened from the Sub Assy view
+        private string BoxTabName => _subAssyLine ? "Terima Rak" : "Terima Box / Palet";
+        private ComboBoxItem? _trialItem;        // hidden for Sub Assy boxes: they record no pcs, so no Trial
 
         // Boxes of today, newest first. Up in the serial field = one box older, Down = one box newer, past the newest = empty.
         private readonly IReadOnlyList<string> _recentBoxes;
@@ -85,7 +88,7 @@ namespace LineProductionWPF
         private SchedulerDb.BoxSpecialState? _state;
         private string _stateSerial = "";
         private string? _stateError;
-        private int _trialListBoxId = -1;
+        private string _trialListBox = "";   // box the Trial list was built for (ids repeat between box and box_sub_assy)
 
         private readonly TextBlock _txtError;
         private readonly Button _btnPrint;
@@ -116,9 +119,10 @@ namespace LineProductionWPF
         /// <summary>Set when the label printed but saving it to box_print_job failed (the dialog still returns true).</summary>
         public string? LogError { get; private set; }
 
-        public CetakUlangBoxWindow(string lineId, IReadOnlyList<string>? recentBoxes = null)
+        public CetakUlangBoxWindow(string lineId, IReadOnlyList<string>? recentBoxes = null, bool subAssyLine = false)
         {
             _lineId = lineId;
+            _subAssyLine = subAssyLine;
             _recentBoxes = recentBoxes ?? Array.Empty<string>();
             _historyPosition = -1;
 
@@ -175,7 +179,13 @@ namespace LineProductionWPF
             {
                 var item = new ComboBoxItem { Content = r, Padding = new Thickness(6, 3, 6, 3) };
                 if (r == SparePartReason) { item.Background = SparePartBack; item.FontWeight = FontWeights.SemiBold; }
-                else if (r == TrialReason) { item.Background = TrialBack; item.FontWeight = FontWeights.SemiBold; }
+                else if (r == TrialReason)
+                {
+                    item.Background = TrialBack;
+                    item.FontWeight = FontWeights.SemiBold;
+                    if (_subAssyLine) item.Visibility = Visibility.Collapsed;
+                    _trialItem = item;
+                }
                 _reason.Items.Add(item);
             }
             root.Children.Add(_reason);
@@ -336,15 +346,23 @@ namespace LineProductionWPF
             _stateSerial = qr;
             _stateError = error;
             _firstPrint = state != null && state.PrintCount == 0;
+            ShowTrialReason(!(state?.IsSubAssy ?? _subAssyLine));
             BuildTrialList();
             UpdatePrintEnabled();
         }
 
+        private void ShowTrialReason(bool show)
+        {
+            if (_trialItem == null) return;
+            _trialItem.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show && ReferenceEquals(_reason.SelectedItem, _trialItem)) _reason.SelectedItem = null;
+        }
+
         private void BuildTrialList()
         {
-            int boxId = _state?.BoxId ?? -1;
-            if (boxId == _trialListBoxId) return;   // same box: keep what the user ticked
-            _trialListBoxId = boxId;
+            string box = _state == null ? "" : (_state.IsSubAssy ? "S" : "B") + _state.BoxId;
+            if (box == _trialListBox) return;   // same box: keep what the user ticked
+            _trialListBox = box;
             _trialList.Children.Clear();
             _trialNote.Text = _state?.TrialNote ?? "";
             if (_state == null) return;
@@ -365,7 +383,11 @@ namespace LineProductionWPF
                 _trialList.Children.Add(cb);
             }
             if (n == 0)
-                _trialList.Children.Add(new TextBlock { Text = "Box ini tidak punya pcs hasil scan.", Foreground = Brushes.DimGray });
+                _trialList.Children.Add(new TextBlock
+                {
+                    Text = "Box ini tidak punya pcs hasil scan.",
+                    Foreground = Brushes.DimGray
+                });
         }
 
         private void SetAllTrial(bool value)
@@ -403,8 +425,8 @@ namespace LineProductionWPF
             {
                 _spInfo.Text = !stateReady ? StateProblem(hasQr)
                     : _state!.SparePart
-                        ? "Box ini SUDAH Spare Part.\nSaat dicetak, akan ditanya apakah tanda Spare Part dilepas (label tanpa \"SP\", baris di Terima Box / Palet tidak ungu lagi)."
-                        : "Box ini belum Spare Part.\nCetak ulang akan menjadikannya Spare Part: label diberi \"SP\" dan baris di Terima Box / Palet jadi ungu.";
+                        ? "Box ini SUDAH Spare Part.\nSaat dicetak, akan ditanya apakah tanda Spare Part dilepas (label tanpa \"SP\", baris di " + BoxTabName + " tidak ungu lagi)."
+                        : "Box ini belum Spare Part.\nCetak ulang akan menjadikannya Spare Part: label diberi \"SP\" dan baris di " + BoxTabName + " jadi ungu.";
             }
             if (isTrial)
             {
@@ -455,7 +477,7 @@ namespace LineProductionWPF
             string checker = AppSettings.Current.CheckerFor(_lineId);
             if (checker.Length == 0)
             {
-                ShowError("Nama Checker line ini belum diisi hari ini. Isi dulu lewat tombol Pengaturan di dashboard.");
+                ShowError("Nama " + AppSettings.RoleName(_subAssyLine) + " line ini belum diisi hari ini. Isi dulu lewat tombol Pengaturan di dashboard.");
                 return;
             }
 
@@ -487,7 +509,7 @@ namespace LineProductionWPF
                 {
                     string ask = box.SparePart
                         ? "Box " + box.BoxSerial + " sudah Spare Part.\n\nLepas tanda Spare Part?\nLabel dicetak ulang tanpa \"SP\"."
-                        : "Jadikan box " + box.BoxSerial + " Spare Part?\n\nLabel dicetak ulang dengan \"SP\" dan baris di Terima Box / Palet jadi ungu.";
+                        : "Jadikan box " + box.BoxSerial + " Spare Part?\n\nLabel dicetak ulang dengan \"SP\" dan baris di " + BoxTabName + " jadi ungu.";
                     if (MessageBox.Show(this, ask, "Spare Part", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                         return;
                     sparePart = !box.SparePart;
@@ -530,6 +552,9 @@ namespace LineProductionWPF
                     lineName: box.LineName,
                     prodDate: box.ProdDate,
                     qrModelPartNumber: box.QrModelPartNumber,
+                    subAssy: box.SubAssy,
+                    posisiPart: box.PosisiPart,
+                    note: box.Note,
                     checkerName: checker,
                     askOnPaperMismatch: true,
                     sparePart: sparePart,

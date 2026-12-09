@@ -7,6 +7,7 @@ namespace LineProductionWPF
 {
     /// <summary>
     /// Asks for the Checker of a line. Shown when the app opens, when the line is changed and on a new day.
+    /// On a Sub Assy line the person is called Operator.
     /// Pre-filled with the name entered today for this line on this PC, so an unchanged Checker is just Enter.
     /// The name is saved locally (AppSettings, per line), so it never changes another PC / line.
     /// </summary>
@@ -14,14 +15,16 @@ namespace LineProductionWPF
     {
         private readonly string _lineId;
         private readonly string _lineName;
+        private readonly string _role;           // "Checker", or "Operator" on a Sub Assy line
         private readonly TextBox _txt = new TextBox { FontSize = 22, MaxLength = 100, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 6, 0, 4) };
         private readonly TextBlock _error = new TextBlock { Foreground = Brushes.Firebrick, Visibility = Visibility.Collapsed };
 
-        public CheckerWindow(KanbanLine line)
+        public CheckerWindow(KanbanLine line, bool subAssy)
         {
+            _role = AppSettings.RoleName(subAssy);
             _lineId = line.MapCode;
             _lineName = line.Name;
-            Title = "Checker - " + line.Name;
+            Title = _role + " - " + line.Name;
             Width = 440;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
@@ -29,7 +32,7 @@ namespace LineProductionWPF
 
             var root = new StackPanel { Margin = new Thickness(18) };
             root.Children.Add(new TextBlock { Text = line.Name, FontSize = 20, FontWeight = FontWeights.Bold });
-            root.Children.Add(new TextBlock { Text = "Nama Checker (dicetak di label box):", Margin = new Thickness(0, 10, 0, 0) });
+            root.Children.Add(new TextBlock { Text = "Nama " + _role + " (dicetak di label box):", Margin = new Thickness(0, 10, 0, 0) });
             root.Children.Add(_txt);
             root.Children.Add(new TextBlock
             {
@@ -58,12 +61,12 @@ namespace LineProductionWPF
             string name = (_txt.Text ?? "").Trim();
             if (name.Length == 0)
             {
-                _error.Text = "Isi nama Checker (atau tekan Nanti).";
+                _error.Text = "Isi nama " + _role + " (atau tekan Nanti).";
                 _error.Visibility = Visibility.Visible;
                 _txt.Focus();
                 return;
             }
-            AppSettings.Current.SetChecker(_lineId, name, _lineName);
+            AppSettings.Current.SetChecker(_lineId, name, _lineName, _role == AppSettings.RoleName(true));
             AppSettings.Save();
             DialogResult = true;
         }

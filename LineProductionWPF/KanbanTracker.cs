@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using ProductionTime.Shared;
 
@@ -96,7 +96,7 @@ namespace LineProductionWPF
                 if (File.Exists(StatePath))
                 {
                     try { all = JsonSerializer.Deserialize<Dictionary<string, List<PauseSpan>>>(File.ReadAllText(StatePath)) ?? all; }
-                    catch { }
+                    catch (Exception ex) when (ex is IOException or JsonException) { AppLog.Error("KanbanTracker: unreadable pause state, starting a new one", ex); }
                 }
 
                 // keep only the last few days

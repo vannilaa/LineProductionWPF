@@ -1,493 +1,328 @@
-using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.IO;
 using System.Globalization;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using System.Windows.Controls.Primitives;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 
 namespace LineProductionWPF
 {
     /// <summary>
-    /// Line dashboard. The boards show today's schedule made in DailyScheduler (read from its database):
-    /// target (planned), actual (scanned), count (pcs per hour) and selisih, each as "current job / whole day".
+    /// The full-screen window of the app. It hosts the line panel(s) (<see cref="LinePanel"/>):
+    ///  - one panel = the normal single line;
+    ///  - Sub Assy container (Container button): 2 / 4 / 6 panels, each its own line and operator. Panel 1 is the line of this PC,
+    ///    the other panels start with a picker (Sub Assy lines that have a schedule today and are not on screen yet).
+    ///  - Scan: one scan box for all panels. "[map_code];[item code]" is sent to the panel of that line; a plain item code is
+    ///    refused here (two lines may run the same item).
+    ///  - ESP buttons (one COM port, owned by panel 1): BTN_1 = panel 1, BTN_2 = panel 2, ...
+    /// The layout (number of panels, lines of panels 2..n) is saved per PC in AppSettings.
     /// </summary>
     public partial class DashboardProduksiELRWindow : Window
     {
-        private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(5);   // how often the database is read
-
-        // ---- schedule (from the DailyScheduler database) ----
-        private readonly KanbanTracker _tracker = new KanbanTracker();
-        private KanbanLine _line;                                     // null = no line picked / no schedule today
-        private DateTime _date = DateTime.Today;
-        private List<KanbanJob> _jobs = new List<KanbanJob>();
-        private KanbanJob _current;                                   // the job on the boards
-        private Dictionary<(string Barcode, int Urutan, int Hour), int> _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
-        private List<LineNote> _notes = new List<LineNote>();             // Catatan/Kendala of today (per-Jam table)
-        private List<HourSlotRow> _hourRows = new List<HourSlotRow>();   // "Jadwal Produksi (per Jam)" tab
-        private Dictionary<string, KanbanJob> _scanProducts = new Dictionary<string, KanbanJob>(StringComparer.OrdinalIgnoreCase);   // names of scanned parts
-        private bool _jobsRead;                                       // the jobs of _line/_date were read at least once (empty = really no schedule)
-        private DateTime _lastRead = DateTime.MinValue;
-        private bool _reading;
-        private int? _lastScheduleRevisionVersion;
-        private DateTime _scheduleNoticeUntil = DateTime.MinValue;
-        private string _scheduleNoticeText = "";
-
-        // ---- scan panel (box / pallet of the current job) ----
-        private readonly ObservableCollection<string> _scans = new ObservableCollection<string>();
-
-        // ---- Terima Box / Pallet tab ----
-        private readonly ObservableCollection<ScannedBoxRow> _terimaBoxRows = new ObservableCollection<ScannedBoxRow>();
-        // Why a label did not print in this session (kept across grid reloads). Whether a box was printed at all comes
-        // from the database (box.print_count); this only adds the reason, e.g. "Printer tidak siap".
-        private readonly Dictionary<string, string> _labelStatus = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _allScanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // quick duplicate check (the database is the real one)
-        private readonly List<string> _scanHistory = new List<string>();
-        private int _scanHistoryPosition;
-        private string _scanHistoryDraft = "";
-        private bool _pickerOpen;
-
-        // Scans are saved one at a time, in the order they were scanned, each for the job that was active when scanned.
-        private sealed record PendingScan(KanbanLine Line, KanbanJob Job, DateTime Date, string Code);
-        private readonly Queue<PendingScan> _scanQueue = new Queue<PendingScan>();
-        private bool _scanBusy;
-        private int _scanVersion;          // +1 per saved scan: tells whether a database read is older than a scan
-        private bool _syncBoxProgress;     // next Render() takes the box progress from the (fresh) database read
-        private readonly DispatcherTimer _popupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-        private readonly DispatcherTimer _clockTimer = new DispatcherTimer();
-        // After a box completes the scan list stays visible for a moment (so the last scan is not gone at once), then clears.
-        private readonly DispatcherTimer _clearListTimer = new DispatcherTimer
+        private sealed class Slot
         {
-            Interval = TimeSpan.FromSeconds(1)
-        };
-        private int _scansInBox, _boxCount;
-        private string _boxName = "";      // name of the box being filled (or the one that was just completed), e.g. B261119.13.9CE.001
-        private bool _boxFull;             // true right after a scan completed the box (shown as "penuh")
+            public LinePanel Panel = null!;
+            public Grid Cell = null!;
+            public Border Overlay = null!;      // line picker shown while the panel has no line (panels 2..n)
+            public WrapPanel Choices = null!;
+        }
+
+        private readonly List<Slot> _slots = new List<Slot>();
+        private readonly Grid _layout = new Grid();   // cells of all panels; kept in the tree so panels are never unloaded when the layout changes
+        private List<KanbanLine> _allLines = new List<KanbanLine>();
+
+        private bool ContainerOn => _slots.Count > 1;
+        private readonly DispatcherTimer _hostClock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private bool _restoring;   // the saved layout is being rebuilt: do not overwrite it halfway
 
         public DashboardProduksiELRWindow()
         {
             InitializeComponent();
-            InitActivityLog();
-            ActivityLog.Add("Info", "Aplikasi dibuka");
-            webHost.LayoutUpdated += (s, e) => UpdateWebBounds();
-            webHost.IsVisibleChanged += (s, e) => UpdateWebBounds();
-            lstScans.ItemsSource = _scans;
-            dgvTerimaBox.ItemsSource = _terimaBoxRows;
 
-            _popupTimer.Tick += (s, e) => CloseScanPopup();
-
-            _clearListTimer.Tick += (s, e) =>
-            {
-                _clearListTimer.Stop();
-                _scans.Clear();
-            };
-
-            _clockTimer.Interval = TimeSpan.FromSeconds(1);
-            _clockTimer.Tick += (s, e) => Tick();
-            _clockTimer.Start();
-
-            UpdateClock();
-            Render();
-
-            Loaded += (s, e) =>
-            {
-                serialMonitor.ApplySettings(AppSettings.Current, connectNow: AppSettings.Current.EspAutoConnect);
-                UpdateCheckerText();
-                AutoPickLabelPrinter();
-            };
+            // panel 1 = the panel of the XAML, moved into a cell (before the window is shown, so it is not loaded twice)
+            gridPanels.Children.Remove(mainPanel);
+            var cell = new Grid();
+            cell.Children.Add(mainPanel);
+            _layout.Children.Add(cell);
+            gridPanels.Children.Add(_layout);
+            _slots.Add(new Slot { Panel = mainPanel, Cell = cell });
+            mainPanel.ContainerRequested += MainPanel_ContainerRequested;
+            mainPanel.EspButton += MainPanel_EspButton;
+            mainPanel.LineChanged += SaveLayout;
+            mainPanel.ScanReported += HostScanReported;
+            _hostClock.Tick += (s, e) => UpdateHostClock();
+            Loaded += async (s, e) => await RestoreLayout();
         }
 
-        // ---------- Pengaturan (gear): Checker, printer, ESP COM ----------
-        private void btnSettings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+        // ---------- layout ----------
+        /// <summary>Columns and rows of a container of <paramref name="count"/> panels.</summary>
+        internal static (int Columns, int Rows) CellsFor(int count) =>
+            count <= 2 ? (count, 1) : count <= 4 ? (2, 2) : (3, 2);
 
-        private void OpenSettings()
+        private IEnumerable<int> OfferedCounts()
         {
-            _pickerOpen = true;
+            // a cell needs about 440 x 300 screen pixels to stay usable
+            foreach (int count in new[] { 1, 2, 4, 6 })
+            {
+                var (columns, rows) = CellsFor(count);
+                if (count == 1 || (ActualWidth / columns >= 440 && ActualHeight / rows >= 300)) yield return count;
+            }
+        }
+
+        private void MainPanel_ContainerRequested()
+        {
+            mainPanel.PausePicker(true);
             try
             {
-                var dlg = new SettingsWindow(serialMonitor, _line) { Owner = this };
-                dlg.ShowDialog();
+                var dialog = new ContainerCountWindow(OfferedCounts(), _slots.Count) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.Chosen > 0) SetCount(dialog.Chosen);
             }
-            finally
-            {
-                _pickerOpen = false;
-                UpdateCheckerText();
-                txtScan.Focus();
-            }
+            finally { mainPanel.PausePicker(false); FocusScanBox(); }
         }
 
-        /// <summary>Asks the Checker of the current line (app opened, line changed, new day). "Nanti" leaves it empty (red).</summary>
-        private void AskChecker()
+        private void SetCount(int count)
         {
-            if (_line == null) return;
-            var line = _line;
-            Dispatcher.BeginInvoke(new Action(() =>
+            // fewer: the last panels go (their lines are simply no longer shown)
+            while (_slots.Count > count)
             {
-                if (!ReferenceEquals(line, _line) || !IsLoaded) return;   // the line changed again meanwhile
-                _pickerOpen = true;
-                try { new CheckerWindow(line) { Owner = this }.ShowDialog(); }
-                finally
+                Slot last = _slots[^1];
+                last.Panel.Shutdown();
+                _layout.Children.Remove(last.Cell);
+                _slots.RemoveAt(_slots.Count - 1);
+            }
+            while (_slots.Count < count) AddSlot();
+
+            var (columns, rows) = CellsFor(count);
+            _layout.ColumnDefinitions.Clear();
+            _layout.RowDefinitions.Clear();
+            for (int c = 0; c < columns; c++) _layout.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int r = 0; r < rows; r++) _layout.RowDefinitions.Add(new RowDefinition());
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Grid.SetColumn(_slots[i].Cell, i % columns);
+                Grid.SetRow(_slots[i].Cell, i / columns);
+                _slots[i].Cell.Margin = count == 1 ? new Thickness(0) : new Thickness(3);
+            }
+
+            bool container = count > 1;
+            bdHostTop.Visibility = container ? Visibility.Visible : Visibility.Collapsed;
+            if (container) { UpdateHostClock(); _hostClock.Start(); }
+            else _hostClock.Stop();
+            foreach (Slot slot in _slots)
+            {
+                slot.Panel.SetContainerMode(container);
+                slot.Panel.FocusRedirect = container ? FocusScanBox : null;
+                slot.Panel.LineSource = container ? SubAssyLinesNotShown : null;
+            }
+            ActivityLog.Add("Info", container ? "Container: " + count + " line di layar" : "Container ditutup: 1 line");
+            SaveLayout();
+            _ = RefreshPickers();
+            FocusScanBox();
+        }
+
+        private void AddSlot()
+        {
+            var panel = new LinePanel { IsSecondary = true, SerialOverride = mainPanel.EspMonitor };
+            var cell = new Grid();
+            cell.Children.Add(panel);
+
+            var choices = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            var overlay = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xE5, 0xE7, 0xEB)),
+                Child = new StackPanel
                 {
-                    _pickerOpen = false;
-                    UpdateCheckerText();
-                    txtScan.Focus();
-                }
-            }), DispatcherPriority.ApplicationIdle);
-        }
-
-        /// <summary>"Checker: name" next to the gear; red when no Checker was entered today for this line.</summary>
-        private void UpdateCheckerText()
-        {
-            string checker = _line != null ? AppSettings.Current.CheckerFor(_line.MapCode) : "";
-            txtChecker.Text = "Checker: " + (checker.Length > 0 ? checker : "BELUM DIISI");
-            txtChecker.Foreground = checker.Length > 0
-                ? new SolidColorBrush(Color.FromRgb(0x37, 0x41, 0x51))
-                : new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
-        }
-
-        // ---------- data in ----------
-        /// <summary>
-        /// App start: opens the line this PC used last (AppSettings.LastLineCode), even when it has no job today
-        /// (then it shows TIDAK ADA JADWAL and keeps checking, so the jobs appear as soon as DailyScheduler saves them).
-        /// It never jumps to another line by itself, so scans can't go to the wrong line.
-        /// First start (no saved line, or the line was deleted): the line picker opens.
-        /// </summary>
-        private async Task OpenStartLine()
-        {
-            try
-            {
-                string savedCode = AppSettings.Current.LastLineCode;
-                if (!string.IsNullOrEmpty(savedCode))
-                {
-                    var all = await Task.Run(() => SchedulerDb.LoadLines());
-                    KanbanLine? saved = all.FirstOrDefault(l => l.MapCode == savedCode);
-                    if (saved != null) { SelectLine(saved); return; }
-                }
-
-                var lines = await Task.Run(() => SchedulerDb.LoadScheduledLines(_date));
-                if (lines.Count == 0) { ShowNoSchedule(); return; }
-                txtStatus.Text = "Pilih line untuk PC ini.";
-                ShowLinePicker(lines);
-            }
-            catch (Exception ex)
-            {
-                txtStatus.Text = "Gagal membaca database: " + ex.Message;
-            }
-        }
-
-        private void ShowNoSchedule()
-        {
-            _line = null;
-            NomorLine.Text = "TIDAK ADA JADWAL";
-            txtStatus.Text = "Belum ada jadwal untuk tanggal " + _date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + ".";
-        }
-
-        private void SelectLine(KanbanLine line)
-        {
-            // Log Activity: one log per PC (what happened at this station, in order); a line change is a line in it
-            string? previousLine = _line?.Name;
-            if (previousLine == null) ActivityLog.Add("Line", "Line dibuka: " + line.Name);
-            else if (previousLine != line.Name) ActivityLog.Add("Line", "Line diganti: " + previousLine + " -> " + line.Name);
-            string checkerNow = AppSettings.Current.CheckerFor(line.MapCode);
-            ActivityLog.Add("Checker", "Checker: " + (checkerNow.Length > 0 ? checkerNow : "(belum diisi)") + " (" + line.Name + ")");
-            _line = line;
-            _current = null;   // the new line's running job is logged as "Job aktif", not as a change from the old line's job
-            _date = DateTime.Today;
-            _jobsRead = false;
-            NomorLine.Text = line.Name;
-            if (AppSettings.Current.LastLineCode != line.MapCode)
-            {
-                AppSettings.Current.LastLineCode = line.MapCode;   // the same line opens next time
-                AppSettings.Save();
-            }
-            if (ReferenceEquals(tabMain.SelectedItem, tabWeb)) _ = ShowWebAsync();   // web tab is open: show the new line
-            _jobs = new List<KanbanJob>();
-            _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
-            _notes = new List<LineNote>();
-            _terimaBoxRows.Clear();
-            _labelStatus.Clear();
-            _lastScheduleRevisionVersion = null;
-            _scheduleNoticeUntil = DateTime.MinValue;
-            _scheduleNoticeText = "";
-            _tracker.Open(_date, line.MapCode);
-            UpdatePauseButton();
-            ResetScanPanel();
-            _lastRead = DateTime.MinValue;   // read right away
-            UpdateCheckerText();
-            AskChecker();
-            Tick();
-        }
-
-        // every second: clock, count, and (every few seconds) a fresh read of the scan numbers
-        private async void Tick()
-        {
-            UpdateClock();
-
-            if (_line != null && _date != DateTime.Today)   // midnight: a new day, a new schedule
-                ResetForNewDay();
-
-            UpdateScheduleNoticeCountdown();
-
-            if (_line != null && !_reading && DateTime.Now - _lastRead >= RefreshEvery)
-            {
-                _reading = true;
-                _lastRead = DateTime.Now;
-                var line = _line;
-                var date = _date;
-                int versionBefore = _scanVersion;
-                try
-                {
-                    var snap = await DashboardSnapshot.LoadAsync(date, line.MapCode);
-                    var jobs = snap.Jobs;
-                    var revisionReadError = snap.RevisionReadError;
-
-                    if (ReferenceEquals(line, _line) && date == _date)
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(16),
+                    Children =
                     {
-                        _jobs = jobs;
-                        if (snap.HourlyScans != null) _hourlyScans = snap.HourlyScans;
-                        if (snap.ScanProducts != null) _scanProducts = snap.ScanProducts;
-                        if (snap.Notes != null) _notes = snap.Notes;
-                        _jobsRead = true;
-                        if (snap.CompletedBoxes != null)
-                            SyncTerimaBoxRows(snap.CompletedBoxes);
-                        // Take box progress from this read only if no scan was saved or is waiting meanwhile,
-                        // otherwise the read is older than the panel.
-                        _syncBoxProgress = versionBefore == _scanVersion && !_scanBusy && _scanQueue.Count == 0;
-                        bool newRevision = revisionReadError == null && UpdateScheduleRevisionNotice(snap.Revision);
-                        if (!newRevision && DateTime.Now >= _scheduleNoticeUntil)
-                        {
-                            txtStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
-                            txtStatus.FontWeight = FontWeights.Normal;
-                            txtStatus.Text = revisionReadError != null
-                                ? "Gagal memeriksa revisi jadwal: " + revisionReadError
-                                : jobs.Count == 0
-                                    ? "Belum ada jadwal untuk " + line.Name + " tanggal " + date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + "."
-                                    : "Data diperbarui " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-                        }
+                        new TextBlock { Text = "Pilih line (Sub Assy)", FontSize = 26, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) },
+                        choices
                     }
                 }
-                catch (Exception ex)
-                {
-                    AppLog.Error("Refresh database", ex);
-                    txtStatus.Text = "Gagal membaca database (angka terakhir tetap ditampilkan): " + ex.Message;
-                }
-                finally
-                {
-                    _reading = false;
-                }
-            }
+            };
+            cell.Children.Add(overlay);
 
-            Render();
+            var slot = new Slot { Panel = panel, Cell = cell, Overlay = overlay, Choices = choices };
+            panel.LineChanged += () => { SaveLayout(); _ = RefreshPickers(); };
+            panel.ScanReported += HostScanReported;
+            _slots.Add(slot);
+            _layout.Children.Add(cell);
         }
 
-        /// <summary>Midnight: a new day, a new schedule. Clears everything that belonged to yesterday.</summary>
-        private void ResetForNewDay()
+        // ---------- line picker ----------
+        /// <summary>Sub Assy lines with a schedule today that no panel shows yet (panel pickers: the line of the panel itself stays offered).</summary>
+        private async Task<List<KanbanLine>> SubAssyLinesNotShown()
         {
-            ActivityLog.Add("Info", "Hari baru: jadwal tanggal " + DateTime.Today.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + " dimuat");
-            _date = DateTime.Today;
-            _jobsRead = false;
-            UpdateCheckerText();   // yesterday's Checker is no longer valid
-            AskChecker();
-            _jobs = new List<KanbanJob>();
-            _hourlyScans = new Dictionary<(string Barcode, int Urutan, int Hour), int>();
-            _notes = new List<LineNote>();
-            _terimaBoxRows.Clear();
-            _labelStatus.Clear();
-            _lastScheduleRevisionVersion = null;
-            _scheduleNoticeUntil = DateTime.MinValue;
-            _scheduleNoticeText = "";
-            _tracker.Open(_date, _line.MapCode);
-            UpdatePauseButton();
-            _lastRead = DateTime.MinValue;
+            List<KanbanLine> lines = await Task.Run(() => SchedulerDb.LoadScheduledSubAssyLines(DateTime.Today));
+            var shown = _slots.Select(s => s.Panel.LineMapCode).Where(c => c != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return lines.Where(l => !shown.Contains(l.MapCode)).ToList();
         }
 
-        private bool UpdateScheduleRevisionNotice(SchedulerDb.ScheduleRevision? revision)
+        private async Task RefreshPickers()
         {
-            if (revision == null)
-            {
-                _lastScheduleRevisionVersion = null;
-                return false;
-            }
-
-            bool isNewRevision = _lastScheduleRevisionVersion.HasValue &&
-                                 revision.VersionNo > _lastScheduleRevisionVersion.Value;
-            _lastScheduleRevisionVersion = revision.VersionNo;
-            if (!isNewRevision) return false;
-
-            string editedAt = revision.EditedAt.HasValue
-                ? " " + revision.EditedAt.Value.ToString("HH:mm", CultureInfo.InvariantCulture)
-                : "";
-            string editor = string.IsNullOrWhiteSpace(revision.Editor) ? "" : " oleh " + revision.Editor;
-            if (!string.IsNullOrWhiteSpace(revision.Machine))
-                editor += string.IsNullOrWhiteSpace(revision.Editor) ? " oleh " + revision.Machine : " @ " + revision.Machine;
-            string reason = string.IsNullOrWhiteSpace(revision.Reason) ? "" : ": " + revision.Reason;
-            string changes = revision.Changes.Count == 0
-                ? "(tidak ada perbedaan)"
-                : string.Join(Environment.NewLine, revision.Changes);
-            _scheduleNoticeText = "JADWAL DIREVISI (v" + revision.VersionNo + ")" + editedAt + editor + reason +
-                                  Environment.NewLine + "Perubahan jadwal:" + Environment.NewLine + changes;
-            _scheduleNoticeUntil = DateTime.Now.AddMinutes(1);
-            UpdateScheduleNoticeCountdown();
-            ActivityLog.Add("Revisi", _scheduleNoticeText);
-            ScanSounds.PlayScheduleRevision();
-            return true;
-        }
-
-        private void UpdateScheduleNoticeCountdown()
-        {
-            if (_scheduleNoticeText.Length == 0) return;
-
-            TimeSpan remaining = _scheduleNoticeUntil - DateTime.Now;
-            if (remaining <= TimeSpan.Zero)
-            {
-                _scheduleNoticeText = "";
-                txtStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
-                txtStatus.FontWeight = FontWeights.Normal;
-                txtStatus.Text = _jobs.Count == 0
-                    ? "Belum ada jadwal untuk tanggal " + _date.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + "."
-                    : "Data diperbarui " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-                return;
-            }
-
-            int seconds = (int)Math.Ceiling(remaining.TotalSeconds);
-            txtStatus.Text = _scheduleNoticeText + Environment.NewLine + "(hilang dalam " +
-                             (seconds / 60).ToString("00", CultureInfo.InvariantCulture) + ":" +
-                             (seconds % 60).ToString("00", CultureInfo.InvariantCulture) + ")";
-            txtStatus.Foreground = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
-            txtStatus.FontWeight = FontWeights.Bold;
-        }
-
-        // "Jeda Counter" pauses the expected count (target_per_jam x time); the same button then reads "Lanjut Counter".
-        private void btnPause_Click(object sender, RoutedEventArgs e)
-        {
-            if (_line == null) return;
-
-            if (_tracker.IsPaused) _tracker.Resume(DateTime.Now);
-            else _tracker.Pause(DateTime.Now);
-            ActivityLog.Add("Info", (_tracker.IsPaused ? "Counter dijeda" : "Counter dilanjutkan") + By());
-
-            UpdatePauseButton();
-            Render();
-            txtScan.Focus();   // keep the scanner ready
-        }
-
-        private void UpdatePauseButton()
-        {
-            if (_tracker.IsPaused)
-            {
-                btnPause.Content = "Lanjut Counter";
-                btnPause.Background = new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));   // green: press to continue
-                txtStatus.Text = "Counter dijeda.";
-            }
-            else
-            {
-                btnPause.Content = "Jeda Counter";
-                btnPause.ClearValue(Button.BackgroundProperty);                               // back to the red style
-            }
-        }
-
-        // Customer name + logo of the current job. Render() runs every second, so only reload the logo file when the customer changes.
-        private string? _customerShown;
-
-        // Median qty_per_box of the product master (DailyScheduler sql/006, 614 products with a box size): being this many
-        // items behind turns the Selisih card fully red. Median rather than average: a few 480-pcs boxes pull the average to ~28.
-        private const int SelisihRedAtItems = 12;
-
-        // ---------- keep the cursor in the scan box ----------
-        // ---------- auto-fit to any screen ----------
-        // The layout is designed for 1366 x 768. The whole UI is scaled by min(width/1366, height/768) (never below MinScale),
-        // and rootGrid is given the window size divided by that scale, so the * rows/columns absorb the spare space
-        // on the other axis instead of leaving black bars.
-        private const double DesignWidth = 1366, DesignHeight = 768, MinScale = 0.7;
-
-        private async void Window_Loaded(object sender, RoutedEventArgs e)
-        {
-            ApplyFit(new Size(fitHost.ActualWidth, fitHost.ActualHeight));
-            txtScan.Focus();
-            await OpenStartLine();
-        }
-
-        private void Window_Activated(object sender, EventArgs e)
-        {
-            txtScan.Focus();
-        }
-
-        // ---------- buttons and closing ----------
-        private void btnKeluar_Click(object sender, RoutedEventArgs e)
-        {
-            Application.Current.Shutdown();
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            _clockTimer.Stop();
-            CloseScanPopup();
-            _webRetry.Stop();
-            try { _web?.Dispose(); } catch { }
-            serialMonitor.Shutdown();
-            base.OnClosed(e);
-        }
-
-        // ---------- ganti nomor line: only lines that have a schedule today ----------
-        private async void bdNomorLine_Click(object sender, MouseButtonEventArgs e)
-        {
-            List<KanbanLine> lines;
             try
             {
-                lines = await Task.Run(() => SchedulerDb.LoadScheduledLines(DateTime.Today));   // fresh: a schedule may have been made just now
+                List<KanbanLine> free = await SubAssyLinesNotShown();
+                foreach (Slot slot in _slots.Where(s => s.Overlay != null))
+                {
+                    slot.Overlay.Visibility = slot.Panel.LineMapCode == null ? Visibility.Visible : Visibility.Collapsed;
+                    slot.Choices.Children.Clear();
+                    if (slot.Panel.LineMapCode != null) continue;
+                    if (free.Count == 0)
+                        slot.Choices.Children.Add(new TextBlock { Text = "Tidak ada line Sub Assy lain yang punya jadwal hari ini.", FontSize = 16, Foreground = Brushes.DimGray });
+                    foreach (KanbanLine line in free)
+                    {
+                        KanbanLine chosen = line;
+                        var button = new Button { Content = line.Name, FontSize = 22, Padding = new Thickness(18, 10, 18, 10), Margin = new Thickness(6), Focusable = false };
+                        button.Click += (s, e) => { slot.Panel.OpenLine(chosen); };
+                        slot.Choices.Children.Add(button);
+                    }
+                }
             }
-            catch (Exception ex)
-            {
-                txtStatus.Text = "Gagal membaca database: " + ex.Message;
-                return;
-            }
-
-            if (lines.Count == 0)
-            {
-                // Keep the line that is open (it may get a schedule later); only show that there is nothing to switch to.
-                if (_line == null) ShowNoSchedule();
-                else txtStatus.Text = "Tidak ada line yang punya jadwal hari ini.";
-                return;
-            }
-
-            ShowLinePicker(lines);
+            catch (Exception ex) { AppLog.Error("Container: line picker", ex); }
         }
 
-        /// <summary>Menu under the line name with the lines that have a schedule today.</summary>
-        private void ShowLinePicker(List<KanbanLine> lines)
+        // ---------- saved layout ----------
+        private void SaveLayout()
         {
-            var menu = new ContextMenu
-            {
-                PlacementTarget = bdNomorLine,
-                Placement = PlacementMode.Bottom,
-                LayoutTransform = new ScaleTransform(scale.ScaleX, scale.ScaleY)   // popups live in their own window and do not inherit the UI scale
-            };
+            if (!IsLoaded || _restoring) return;
+            AppSettings st = AppSettings.Current;
+            st.ContainerCount = _slots.Count;
+            st.ContainerLines = _slots.Skip(1).Select(s => s.Panel.LineMapCode ?? "").ToList();
+            AppSettings.Save();
+        }
 
-            foreach (KanbanLine line in lines)
+        private async Task RestoreLayout()
+        {
+            AppSettings st = AppSettings.Current;
+            if (st.ContainerCount <= 1) return;
+            int count = OfferedCounts().Contains(st.ContainerCount) ? st.ContainerCount : 1;
+            if (count <= 1) return;
+            List<string> savedLines = st.ContainerLines.ToList();   // read before SetCount saves the (still empty) layout
+            _restoring = true;
+            SetCount(count);
+            try
             {
-                var item = new MenuItem
+                _allLines = await Task.Run(() => SchedulerDb.LoadLines());
+                for (int i = 1; i < _slots.Count && i - 1 < savedLines.Count; i++)
                 {
-                    Header = line.Name,
-                    FontSize = 24,
-                    Padding = new Thickness(12, 8, 12, 8),
-                    IsChecked = _line != null && line.MapCode == _line.MapCode
-                };
-                var chosen = line;
-                item.Click += (s, args) => { if (_line == null || chosen.MapCode != _line.MapCode) SelectLine(chosen); };
-                menu.Items.Add(item);
+                    string code = savedLines[i - 1];
+                    KanbanLine? line = _allLines.FirstOrDefault(l => string.Equals(l.MapCode, code, StringComparison.OrdinalIgnoreCase));
+                    if (line != null && _slots[i].Panel.LineMapCode == null) _slots[i].Panel.OpenLine(line);
+                }
             }
+            catch (Exception ex) { AppLog.Error("Container: restore layout", ex); }
+            finally { _restoring = false; }
+            SaveLayout();
+            await RefreshPickers();
+        }
 
-            _pickerOpen = true;
-            menu.Closed += (s, args) => { _pickerOpen = false; txtScan.Focus(); };
-            menu.IsOpen = true;
+        // ---------- ESP buttons ----------
+        private void MainPanel_EspButton(int button, int? sequence)
+        {
+            if (button < 1 || button > _slots.Count)
+            {
+                ActivityLog.Add("Info", "Tombol " + button + " ditekan, tetapi hanya " + _slots.Count + " line di layar");
+                return;
+            }
+            _slots[button - 1].Panel.PressButton(sequence);
+        }
+
+        // ---------- one scan box for all panels ----------
+        private void FocusScanBox()
+        {
+            if (ContainerOn) txtHostScan.Focus();
+            else mainPanel.FocusScan();
+        }
+
+        private void txtHostScan_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            // a dialog, a menu or another text box (Catatan, Pengaturan) may keep the focus
+            if (e.NewFocus is TextBox || OwnedWindows.Count > 0 || _slots.Any(s => s.Panel.PickerOpen)) return;
+            Dispatcher.BeginInvoke(new Action(FocusScanBox), DispatcherPriority.Background);
+        }
+
+        private void txtHostScan_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            string code = txtHostScan.Text.Trim();
+            txtHostScan.Clear();
+            e.Handled = true;
+            if (code.Length > 0) RouteScan(code);
+        }
+
+        /// <summary>"[map_code];[item code]" -> the panel of that line. A plain item code is refused: two lines may run the same item.</summary>
+        private void RouteScan(string code)
+        {
+            string? error = null;
+            if (!SchedulerDb.TryParseLineScan(code, out string mapCode, out string itemCode))
+                error = "Kode tanpa nama line tidak bisa dipakai di layar Container.";
+            else
+            {
+                Slot? slot = _slots.FirstOrDefault(s => string.Equals(s.Panel.LineMapCode, mapCode, StringComparison.OrdinalIgnoreCase));
+                if (slot == null) error = "Line " + LineNameOf(mapCode) + " tidak ada di layar.";
+                else
+                {
+                    slot.Panel.ScanFromHost(itemCode);
+                    return;
+                }
+            }
+            ActivityLog.Add("Ditolak", code + ": " + error);
+            SetHostStatus("PERINGATAN: " + error, true);
+            System.Media.SystemSounds.Beep.Play();
+        }
+
+        private string LineNameOf(string mapCode)
+        {
+            try
+            {
+                if (_allLines.Count == 0) _allLines = SchedulerDb.LoadLines();
+                return _allLines.FirstOrDefault(l => string.Equals(l.MapCode, mapCode, StringComparison.OrdinalIgnoreCase))?.Name ?? mapCode;
+            }
+            catch (Exception ex) { AppLog.Error("Container: line name", ex); return mapCode; }
+        }
+
+        private void SetHostStatus(string text, bool warning)
+        {
+            txtHostStatus.Text = text;
+            txtHostStatus.Foreground = warning ? Brushes.Firebrick : Brushes.ForestGreen;
+        }
+
+        // ---------- clock, result of the last scan, logs ----------
+        private void UpdateHostClock()
+        {
+            DateTime now = DateTime.Now;
+            txtHostDate.Text = now.ToString("dd MMMM yyyy", CultureInfo.InvariantCulture);
+            txtHostTime.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The panel handled or refused a scan / button: "LINE · text" under the scan box, green or red.</summary>
+        private void HostScanReported(string line, string message, bool ok) =>
+            SetHostStatus((line.Length > 0 ? line + " · " : "") + message, !ok);
+
+        private void btnHostContainer_Click(object sender, RoutedEventArgs e) => MainPanel_ContainerRequested();
+        private void btnHostOneLine_Click(object sender, RoutedEventArgs e) => SetCount(1);
+        private void btnHostExit_Click(object sender, RoutedEventArgs e) => mainPanel.RequestExit();
+
+        private void btnLogActivity_Click(object sender, RoutedEventArgs e)
+        {
+            try { new ActivityLogWindow { Owner = this }.ShowDialog(); }
+            finally { FocusScanBox(); }
+        }
+
+        private void btnLogEsp_Click(object sender, RoutedEventArgs e)
+        {
+            try { mainPanel.ShowSerialWindow(this); }
+            finally { FocusScanBox(); }
+        }
+
+        // ---------- window ----------
+        private void Window_Activated(object sender, EventArgs e) => FocusScanBox();
+
+        private void Window_Closed(object? sender, EventArgs e)
+        {
+            foreach (Slot slot in _slots) slot.Panel.Shutdown();
         }
     }
 }

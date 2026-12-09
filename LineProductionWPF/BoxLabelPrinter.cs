@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.IO;
 using System.Printing;
@@ -22,6 +22,12 @@ namespace LineProductionWPF
         private const double LabelWidth = 9.0 * CmToPx;   // ≈ 340 px
         private const double LabelHeight = 6.0 * CmToPx;   // ≈ 227 px
 
+        // Sub Assy prints on a 75 mm thermal roll (POS-80 with cutter), one label = 75 x 55 mm: the same layout, made a
+        // bit taller than 90 x 60 and scaled to the roll width.
+        private const double RollWidth = 7.5 * CmToPx;
+        private const double RollLength = 5.5 * CmToPx;
+        private const double SubAssyHeight = LabelWidth * 55.0 / 75.0;
+
         // Manual fine-tune (mm) applied after the driver offset correction.
         // Positive Y moves the print DOWN, negative moves it UP. Leave 0 unless still off.
         private const double NudgeXMm = 0.0;
@@ -34,7 +40,7 @@ namespace LineProductionWPF
             Printed,
             /// <summary>No printer (chosen one not installed / no default), or it is offline / paused / in error.</summary>
             PrinterNotReady,
-            /// <summary>The driver's paper size is not 90 x 60 mm, so the label was not printed.</summary>
+            /// <summary>The driver's paper is not 90 x 60 mm (Sub Assy: not a 75 / 80 mm roll), so the label was not printed.</summary>
             PaperMismatch,
             /// <summary>Printing threw an error.</summary>
             Failed
@@ -68,7 +74,10 @@ namespace LineProductionWPF
             bool askOnPaperMismatch = false,
             bool qrModelPartNumber = false,
             bool sparePart = false,
-            bool trial = false)
+            bool trial = false,
+            bool subAssy = false,
+            string posisiPart = "",
+            string note = "")
         {
             LastPrinterName = null;
             try
@@ -81,19 +90,30 @@ namespace LineProductionWPF
                 var dialog = new PrintDialog { PrintQueue = queue };
 
                 var expected = new Size(LabelWidth, LabelHeight);
-                PrintTicket? ticket = PrepareTicket(queue, expected, out Size pageSize, out bool sizeChanged);
+                Size pageSize = expected;
+                bool sizeChanged = false;
+                // Sub Assy keeps the roll width set in the driver and asks it for a 55 mm long page.
+                PrintTicket? ticket = subAssy
+                    ? PrepareRollTicket(queue)
+                    : PrepareTicket(queue, expected, out pageSize, out sizeChanged);
                 if (ticket != null)
                     dialog.PrintTicket = ticket;
+
+                if (subAssy && ticket?.PageMediaSize?.Width is double rollWidth)
+                {
+                    pageSize = new Size(rollWidth, ticket.PageMediaSize.Height ?? 0);
+                    sizeChanged = !IsRollWidth(rollWidth * 25.4 / 96.0);
+                }
 
                 if (sizeChanged)
                 {
                     if (!askOnPaperMismatch) return PrintResult.PaperMismatch;
 
+                    string wanted = subAssy ? "kertas roll lebar 75 mm" : "90 x 60 mm";
                     string msg = string.Format(CultureInfo.CurrentCulture,
-                        "Driver printer memakai ukuran kertas {0:0.#} x {1:0.#} mm, bukan {2:0.#} x {3:0.#} mm.\n\n" +
-                        "Atur ukuran kertas di Printer Preferences menjadi {2:0.#} x {3:0.#} mm supaya hasil tidak terpotong.\n\nTetap cetak?",
-                        pageSize.Width * 25.4 / 96.0, pageSize.Height * 25.4 / 96.0,
-                        expected.Width * 25.4 / 96.0, expected.Height * 25.4 / 96.0);
+                        "Driver printer memakai ukuran kertas {0:0.#} x {1:0.#} mm, bukan {2}.\n\n" +
+                        "Atur ukuran kertas di Printer Preferences menjadi {2} supaya hasil tidak terpotong.\n\nTetap cetak?",
+                        pageSize.Width * 25.4 / 96.0, pageSize.Height * 25.4 / 96.0, wanted);
                     if (MessageBox.Show(msg, "Ukuran kertas berbeda", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                         return PrintResult.PaperMismatch;
                 }
@@ -101,10 +121,16 @@ namespace LineProductionWPF
                 // Read the printer's actual printable area before building/scaling.
                 double targetW = dialog.PrintableAreaWidth > 0 ? dialog.PrintableAreaWidth : LabelWidth;
                 double targetH = dialog.PrintableAreaHeight > 0 ? dialog.PrintableAreaHeight : LabelHeight;
+                if (subAssy)
+                {
+                    // never wider than the paper; the height follows the 75 x 55 shape
+                    targetW = Math.Min(dialog.PrintableAreaWidth > 0 ? dialog.PrintableAreaWidth : RollWidth, RollWidth);
+                    targetH = targetW * SubAssyHeight / LabelWidth;
+                }
 
                 var visual = BuildLabel(
                     customer, model, jobNo, partNumber, productName,
-                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart, trial);
+                    qtyPerBox, boxSerial, lineName, prodDate, checkerName, qrModelPartNumber, sparePart, trial, subAssy, posisiPart, note);
 
                 // If the printer's printable area is portrait (taller than wide),
                 // rotate the 90x60mm landscape label 90° so it fills the page without top/bottom whitespace.
@@ -193,17 +219,21 @@ namespace LineProductionWPF
             string customer, string model, string jobNo,
             string partNumber, string productName,
             int qtyPerBox, string boxSerial, string lineName, DateTime prodDate,
-            string checkerName, bool qrModelPartNumber = false, bool sparePart = false, bool trial = false)
+            string checkerName, bool qrModelPartNumber, bool sparePart, bool trial, bool subAssy, string posisiPart, string note)
         {
             var borderBrush = Brushes.Black;
-            const double lineThickness = 1.5;
+            // Sub Assy is scaled down to the roll: thicker lines so they do not print dotted
+            double lineThickness = subAssy ? 2 : 1.5;
+
+            double height = subAssy ? SubAssyHeight : LabelHeight;
 
             var root = new Border
             {
                 Width = LabelWidth,
-                Height = LabelHeight,
+                Height = height,
                 Background = Brushes.White,
-                Padding = new Thickness(8, 6, 8, 6) // safe print margin so borders are never cut off
+                // safe print margin so borders are never cut off; a roll already has unprinted edges, so Sub Assy needs less
+                Padding = subAssy ? new Thickness(2) : new Thickness(8, 6, 8, 6)
             };
 
             var frame = new Border
@@ -228,7 +258,7 @@ namespace LineProductionWPF
             };
             customerBorder.Child = new TextBlock
             {
-                Text = string.IsNullOrWhiteSpace(customer) ? "PT. TOYOTA MOTOR MANUFACTURING INDONESIA" : customer,
+                Text = customer,
                 FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.Black,
@@ -236,7 +266,7 @@ namespace LineProductionWPF
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             Grid.SetRow(customerBorder, 0);
-            grid.Children.Add(customerBorder);
+            if (!subAssy) grid.Children.Add(customerBorder);   // Sub Assy labels have no customer row
 
             // ── Row 1: Model + Job No | Part Number + Product Name [| QR] ───────
             // The left column has the same 0.28* width as the QTY / Prod Date column of row 2, so the vertical line
@@ -290,7 +320,10 @@ namespace LineProductionWPF
                     }
                 });
             }
-            leftTopBorder.Child = leftTopStack;
+            // Sub Assy: model with position + part under it (320 px label: the left column is about 80 px inside)
+            leftTopBorder.Child = subAssy
+                ? FitText(80, (string.IsNullOrWhiteSpace(model) ? "-" : model, 17), (posisiPart, 13))
+                : leftTopStack;
             Grid.SetColumn(leftTopBorder, 0);
             row1.Children.Add(leftTopBorder);
 
@@ -327,7 +360,10 @@ namespace LineProductionWPF
                     Margin = new Thickness(0, 2, 0, 0)
                 });
             }
-            rightTopBorder.Child = rightTopStack;
+            // Sub Assy: "item code | note" with the item name under it
+            rightTopBorder.Child = subAssy
+                ? FitText(220, (string.IsNullOrWhiteSpace(note) ? partNumber : partNumber + " | " + note.Trim(), 17), (productName, 12))
+                : rightTopStack;
             Grid.SetColumn(rightTopBorder, 0);
             row1Right.Children.Add(rightTopBorder);
 
@@ -348,6 +384,7 @@ namespace LineProductionWPF
                 row1Right.Children.Add(qrTopBorder);
             }
 
+            if (subAssy) row1.Height = 82;   // fixed, so long texts shrink instead of pushing the QR row down
             Grid.SetRow(row1, 1);
             grid.Children.Add(row1);
 
@@ -445,14 +482,10 @@ namespace LineProductionWPF
                 BorderThickness = new Thickness(0, 0, 0, lineThickness),
                 Padding = new Thickness(3, 1, 3, 1)
             };
-            lineBorder.Child = new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(lineName) ? "-" : lineName,
-                FontSize = 14,
-                FontWeight = FontWeights.Bold,
-                TextAlignment = TextAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
+            // a long line name wraps (and shrinks beyond two lines) instead of being cut off
+            var lineText = FitText(118, (string.IsNullOrWhiteSpace(lineName) ? "-" : lineName, 14));
+            lineText.MaxHeight = 38;
+            lineBorder.Child = lineText;
             Grid.SetRow(lineBorder, 0);
             col2Grid.Children.Add(lineBorder);
 
@@ -585,11 +618,31 @@ namespace LineProductionWPF
             frame.Child = grid;
             root.Child = frame;
 
-            root.Measure(new Size(LabelWidth, LabelHeight));
-            root.Arrange(new Rect(0, 0, LabelWidth, LabelHeight));
+            root.Measure(new Size(LabelWidth, height));
+            root.Arrange(new Rect(0, 0, LabelWidth, height));
             root.UpdateLayout();
 
             return root;
+        }
+
+        /// <summary>Centred bold lines that wrap at <paramref name="width"/> and shrink together when too high for the cell.</summary>
+        private static Viewbox FitText(double width, params (string Text, double Size)[] lines)
+        {
+            var stack = new StackPanel { Width = width };
+            foreach (var (text, size) in lines)
+            {
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                stack.Children.Add(new TextBlock
+                {
+                    Text = text,
+                    FontSize = size,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Brushes.Black,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+            return new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = stack };
         }
 
         private static readonly QRCodeGenerator _qrGenerator = new QRCodeGenerator();
@@ -649,6 +702,28 @@ namespace LineProductionWPF
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
             RenderOptions.SetEdgeMode(img, EdgeMode.Aliased);
             return img;
+        }
+
+        /// <summary>
+        /// The driver's roll paper with the page length set to 55 mm. A driver that refuses (or would change the width)
+        /// keeps its own paper setting.
+        /// </summary>
+        private static PrintTicket? PrepareRollTicket(PrintQueue queue)
+        {
+            PrintTicket? current = SafeTicket(() => queue.UserPrintTicket ?? queue.DefaultPrintTicket);
+            if (current?.PageMediaSize?.Width is not double width) return current;
+            try
+            {
+                PrintTicket wanted = current.Clone();
+                wanted.PageMediaSize = new PageMediaSize(width, RollLength);
+                PrintTicket validated = queue.MergeAndValidatePrintTicket(current, wanted).ValidatedPrintTicket;
+                return validated.PageMediaSize?.Width is double got && IsRollWidth(got * 25.4 / 96.0) ? validated : current;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("BoxLabelPrinter.PrepareRollTicket", ex);
+                return current;
+            }
         }
 
         private static PrintTicket? PrepareTicket(PrintQueue queue, Size expected, out Size pageSize, out bool sizeChanged)
@@ -744,6 +819,18 @@ namespace LineProductionWPF
         private static PrintTicket? SafeTicket(Func<PrintTicket?> get)
         {
             try { return get(); } catch { return null; }
+        }
+
+        /// <summary>A 75 / 80 mm thermal roll (drivers report 72 to 80 mm).</summary>
+        private static bool IsRollWidth(double mm) => mm >= 70 && mm <= 82;
+
+        /// <summary>True when the printer's driver paper is a 75 / 80 mm roll (Sub Assy labels).</summary>
+        public static bool HasRollPaper(string name)
+        {
+            var q = FindQueue(name);
+            if (q == null) return false;
+            var ticket = SafeTicket(() => q.UserPrintTicket ?? q.DefaultPrintTicket);
+            return ticket?.PageMediaSize?.Width is double width && IsRollWidth(width * 25.4 / 96.0);
         }
 
         /// <summary>90 × 60 mm either way round. Tolerance 4 mm covers inch-rounded sizes (2.4 × 3.5 in = 61 × 88.9 mm).</summary>

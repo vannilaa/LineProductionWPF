@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace LineProductionWPF
 {
     // "Log Activity" tab: newest line at the bottom; the list follows the bottom unless the user scrolled up.
-    public partial class DashboardProduksiELRWindow
+    public partial class LinePanel
     {
         private ScrollViewer? _activityScroll;
         private bool _activityAtBottom = true;
@@ -64,11 +64,14 @@ namespace LineProductionWPF
 
         // " oleh Fachri" for the Log Activity tab: today's Checker of the line on screen
         private string By() => By(_line?.MapCode);
-        private static string By(string? lineId)
+        private string By(string? lineId)
         {
             string checker = lineId != null ? AppSettings.Current.CheckerFor(lineId) : "";
-            return " oleh " + (checker.Length > 0 ? checker : "(Checker belum diisi)");
+            return " oleh " + (checker.Length > 0 ? checker : "(" + AppSettings.RoleName(_subAssyView) + " belum diisi)") + LineTag();
         }
+
+        // " [LOCKING CLUTCH #02]": the Log Activity is shared by all panels of a container, so each entry names its line
+        private string LineTag() => _containerMode && _line != null ? " [" + _line.Name + "]" : "";
 
         private static string JobText(KanbanJob job) =>
             job.PartNumber + " " + job.Model + " " + job.PosisiPart + " (baris " + job.Urutan + ")";

@@ -153,7 +153,7 @@ namespace LineProductionWPF
             string checker = AppSettings.Current.CheckerFor(_line.MapCode);
             if (checker.Length == 0)
             {
-                MessageBox.Show(this, "Isi nama Checker dulu (tombol Pengaturan).", "Catatan/Kendala", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Isi nama " + AppSettings.RoleName(_jobs.Any(j => j.IsSubAssy)) + " dulu (tombol Pengaturan).", "Catatan/Kendala", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             var dlg = new LineNoteEditWindow(_date, _line, _jobs, _current, checker) { Owner = this };

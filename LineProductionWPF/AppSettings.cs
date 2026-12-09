@@ -26,6 +26,12 @@ namespace LineProductionWPF
         /// <summary>Checker per line, key = line_production.map_code. Local to this PC, so another PC never changes it.</summary>
         public System.Collections.Generic.Dictionary<string, CheckerEntry> LineCheckers { get; set; } = new();
 
+        // ---- Sub Assy container (several lines on one screen) ----
+        /// <summary>How many line panels are on screen (1 = the normal single line).</summary>
+        public int ContainerCount { get; set; } = 1;
+        /// <summary>map_code of panel 2, 3, ... ("" = nothing picked yet). Panel 1 is the line in LastLineCode.</summary>
+        public System.Collections.Generic.List<string> ContainerLines { get; set; } = new();
+
         // ---- Box label printer ----
         /// <summary>Printer for box labels. Empty = the Windows default printer.</summary>
         public string PrinterName { get; set; } = "";
@@ -44,16 +50,20 @@ namespace LineProductionWPF
 
         /// <summary>Sets today's Checker of this line (call <see cref="Save"/> after).</summary>
         /// Writes "Checker diisi" / "Checker diganti" to the Log Activity tab when the name changes.
-        public void SetChecker(string lineId, string name, string? lineName = null)
+        public void SetChecker(string lineId, string name, string? lineName = null, bool subAssy = false)
         {
             string before = CheckerFor(lineId);
             string after = CapitalizeName(name);
             LineCheckers[lineId] = new CheckerEntry { Name = after, Date = Today };
             string where = string.IsNullOrWhiteSpace(lineName) ? "" : " (" + lineName + ")";
-            if (before.Length == 0) ActivityLog.Add("Checker", "Checker diisi: " + after + where);
+            string role = RoleName(subAssy);
+            if (before.Length == 0) ActivityLog.Add(role, role + " diisi: " + after + where);
             else if (!string.Equals(before, after, StringComparison.Ordinal))
-                ActivityLog.Add("Checker", "Checker diganti: " + before + " -> " + after + where);
+                ActivityLog.Add(role, role + " diganti: " + before + " -> " + after + where);
         }
+
+        /// <summary>What the screens call the person on duty: "Operator" on Sub Assy, "Checker" elsewhere (same saved name).</summary>
+        public static string RoleName(bool subAssy) => subAssy ? "Operator" : "Checker";
 
         /// <summary>First letter of every word upper case ("fachri" → "Fachri", "muhammad fachri" → "Muhammad Fachri");
         /// the other letters stay as typed. Extra spaces are removed.</summary>

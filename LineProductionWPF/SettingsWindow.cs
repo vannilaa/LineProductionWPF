@@ -19,6 +19,7 @@ namespace LineProductionWPF
 
         private readonly SerialMonitorView _serial;
         private readonly KanbanLine? _line;   // the line on the dashboard: the Checker field is for this line
+        private readonly string _role;         // "Checker", or "Operator" on a Sub Assy line
         private readonly TextBox _txtChecker = new TextBox { FontSize = 16, MaxLength = 100, Margin = new Thickness(0, 4, 0, 2) };
         private readonly ComboBox _cbPrinter = new ComboBox { FontSize = 14, MinWidth = 260 };
         private readonly TextBlock _txtPrinterStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
@@ -29,8 +30,12 @@ namespace LineProductionWPF
         private readonly TextBlock _txtEspStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0), Foreground = Brushes.DimGray };
         private readonly TextBlock _txtError = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-        public SettingsWindow(SerialMonitorView serial, KanbanLine? line)
+        private readonly bool _subAssy;   // Sub Assy prints on a 75 mm roll, other lines on 90 x 60 mm labels
+
+        public SettingsWindow(SerialMonitorView serial, KanbanLine? line, bool subAssy)
         {
+            _subAssy = subAssy;
+            _role = AppSettings.RoleName(subAssy);
             _serial = serial;
             _line = line;
             AppSettings st = AppSettings.Current;
@@ -44,10 +49,10 @@ namespace LineProductionWPF
             var root = new StackPanel { Margin = new Thickness(16) };
 
             // ---- Checker ----
-            root.Children.Add(Header("Checker"));
+            root.Children.Add(Header(_role));
             root.Children.Add(new TextBlock
             {
-                Text = line != null ? "Nama checker " + line.Name + " (dicetak di label box):" : "Pilih line dulu, baru Checker bisa diisi."
+                Text = line != null ? "Nama " + _role.ToLowerInvariant() + " " + line.Name + " (dicetak di label box):" : "Pilih line dulu, baru " + _role + " bisa diisi."
             });
             root.Children.Add(_txtChecker);
             root.Children.Add(Hint("Disimpan per line di PC ini. Ditanya lagi saat aplikasi dibuka, saat ganti line, dan setiap hari baru."));
@@ -145,11 +150,13 @@ namespace LineProductionWPF
                 ? (BoxLabelPrinter.DefaultPrinterName() is { Length: > 0 } d ? "Default Windows = " + d + ". " : "Tidak ada printer default Windows. ")
                 : "";
             string effective = name.Length > 0 ? name : BoxLabelPrinter.DefaultPrinterName();
+            string wantedPaper = _subAssy ? "Kertas roll 75 mm" : "Kertas 90 × 60 mm";
+            bool paperOk = effective.Length > 0 && (_subAssy ? BoxLabelPrinter.HasRollPaper(effective) : BoxLabelPrinter.HasLabelPaper(effective));
             string paper = effective.Length == 0 ? ""
-                         : BoxLabelPrinter.HasLabelPaper(effective) ? "  ·  Kertas 90 × 60 mm"
-                         : "  ·  Kertas BUKAN 90 × 60 mm";
+                         : paperOk ? "  ·  " + wantedPaper
+                         : "  ·  Bukan " + wantedPaper.ToLowerInvariant();
             _txtPrinterStatus.Text = which + "Status: " + status + paper;
-            _txtPrinterStatus.Foreground = status == "Siap" && paper.EndsWith("Kertas 90 × 60 mm") ? Brushes.ForestGreen : Brushes.Firebrick;
+            _txtPrinterStatus.Foreground = status == "Siap" && paperOk ? Brushes.ForestGreen : Brushes.Firebrick;
         }
 
         // ---------------- ESP port ----------------
@@ -168,13 +175,13 @@ namespace LineProductionWPF
             string checker = (_txtChecker.Text ?? "").Trim();
             if (_line != null && checker.Length == 0)
             {
-                ShowError("Isi nama Checker.");
+                ShowError("Isi nama " + _role + ".");
                 _txtChecker.Focus();
                 return;
             }
 
             AppSettings st = AppSettings.Current;
-            if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name);
+            if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name, _role == AppSettings.RoleName(true));
             st.PrinterName = SelectedPrinter();
             st.EspPort = _cbPort.SelectedItem as string ?? "";
             st.EspBaud = _cbBaud.SelectedItem is int b ? b : 115200;
