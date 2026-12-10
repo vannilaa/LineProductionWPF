@@ -1,6 +1,7 @@
 # Notes for AI assistants working in this repo
 
 - Shares the DailyScheduler database (scripts live in vannilaa/DailyScheduler `sql/`), `WorkCalendar.cs` and the Selisih Waktu sign rule (minus = ahead of plan, plus = late) with DailyScheduler. Keep them in sync.
+- Sticker and box serials use the line code from `SerialCode.cs` (line prefix + hex line number, e.g. E1, WA; the map code when the line has no prefix), not the map code. DailyScheduler has the same rule in `SerialCode.cs`: keep both in sync. `map_code` stays the key of the line everywhere else. Needs `line_production.line_group_prefix` (DailyScheduler `sql/027`).
 - There is no .NET SDK in the cloud workspace: code is not compiled there. The owner builds in Visual Studio.
 - **Save the owner's tokens:** push at most ONCE per task, in a single commit. Clone shallow (`--depth 1`), read only the files the task needs, and don't re-read files you just edited.
 

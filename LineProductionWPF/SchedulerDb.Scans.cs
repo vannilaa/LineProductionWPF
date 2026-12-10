@@ -126,8 +126,8 @@ namespace LineProductionWPF
                     jobId = Convert.ToInt32(cmd.ExecuteScalar());
                 }
 
-                // Same serial as a DailyScheduler sticker (yyMMdd.mapcode.barcode.0001), with "MAN." in front.
-                string mapCode = lineCode.Trim();
+                // Same serial as a DailyScheduler sticker (yyMMdd.linecode.barcode.0001, linecode = SerialCode, e.g. E1), with "MAN." in front.
+                string serialCode = GetSerialCode(con, tx, lineCode);
 
                 var closedSerials = new List<string>();
                 int scansInBox = 0, boxId = 0;
@@ -149,7 +149,7 @@ namespace LineProductionWPF
                         AddJobParameters(cmd, tanggal, lineCode, jobBarcode);
                         cmd.Parameters.AddWithValue("@no", no);
                         cmd.Parameters.AddWithValue("@serial",
-                            "MAN." + tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + mapCode + "." + jobBarcode + "." +
+                            "MAN." + tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + serialCode + "." + jobBarcode + "." +
                             no.ToString("D4", System.Globalization.CultureInfo.InvariantCulture));
                         cmd.Parameters.AddWithValue("@job", jobId);
                         stickerId = Convert.ToInt64(cmd.ExecuteScalar());
@@ -387,10 +387,10 @@ namespace LineProductionWPF
 
         /// <summary>
         /// The open box of this job, or a new one. Box name (stored in box.serial, the content of the box label QR):
-        ///   B + yyMMdd + "." + line map code + "." + barcode + "." + box number with 3 digits
-        ///   e.g. B261119.13.9CE.001  (a box number above 999 simply gets more digits).
-        /// The map code is the same one DailyScheduler puts in the sticker serials. When the line has no map code
-        /// the name stays empty (NULL) instead of getting a wrong name. box_no is unique per job and the whole
+        ///   B + yyMMdd + "." + line code + "." + barcode + "." + box number with 3 digits
+        ///   e.g. B261119.E4.9CE.001  (a box number above 999 simply gets more digits).
+        /// The line code is the same one DailyScheduler puts in the sticker serials (SerialCode: prefix + hex line number,
+        /// the map code for a line without a prefix). When the line has no map code the name stays empty (NULL) instead of getting a wrong name. box_no is unique per job and the whole
         /// insert runs inside the job's application lock, so the name is unique too (UX_box_serial).
         /// </summary>
         private static int GetOrOpenBox(SqlConnection con, SqlTransaction tx, DateTime tanggal, string lineCode,
@@ -405,13 +405,14 @@ namespace LineProductionWPF
             if (value != null && value != DBNull.Value)
                 return Convert.ToInt32(value);
 
+            string serialCode = GetSerialCode(con, tx, lineCode);
             cmd.Parameters.Clear();
             cmd.CommandText =
                 "INSERT INTO dbo.box (tanggal, map_code, barcode, box_no, serial, qty_per_box, windows_user, machine_name) " +
                 "OUTPUT INSERTED.id " +
                 "SELECT @tanggal, @lp, @barcode, n.box_no, " +
                 "       CASE WHEN m.map_code IS NULL THEN NULL " +
-                "            ELSE N'B' + CONVERT(NVARCHAR(6), @tanggal, 12) + N'.' + m.map_code + N'.' + @barcode + N'.' + " +
+                "            ELSE N'B' + CONVERT(NVARCHAR(6), @tanggal, 12) + N'.' + @serialcode + N'.' + @barcode + N'.' + " +
                 "                 CASE WHEN n.box_no < 1000 THEN RIGHT(N'00' + CAST(n.box_no AS NVARCHAR(10)), 3) " +
                 "                      ELSE CAST(n.box_no AS NVARCHAR(10)) END " +
                 "       END, " +
@@ -421,6 +422,7 @@ namespace LineProductionWPF
                 "OUTER APPLY (SELECT NULLIF(LTRIM(RTRIM(map_code)), N'') AS map_code " +
                 "            FROM dbo.line_production WHERE map_code = @lp) m";
             AddJobParameters(cmd, tanggal, lineCode, barcode);
+            cmd.Parameters.AddWithValue("@serialcode", serialCode);
             cmd.Parameters.AddWithValue("@qty", qtyPerBox);
             cmd.Parameters.AddWithValue("@user", Environment.UserName);
             cmd.Parameters.AddWithValue("@machine", Environment.MachineName);

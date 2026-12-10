@@ -51,7 +51,7 @@ namespace LineProductionWPF
         /// <summary>
         /// SUB ASSY SCAN - the operator scans the item code, once per box. Only the box is recorded (no stickers, no
         /// sticker_scan), in dbo.box_sub_assy (sql/026 in DailyScheduler): it is saved already closed with
-        /// product_sub_assy.qty_per_box pieces; the last box of a row holds what is left. Box name: yyMMdd.mapcode.code.0001, code = see <see cref="BoxCode"/>. Item codes that share
+        /// product_sub_assy.qty_per_box pieces; the last box of a row holds what is left. Box name: yyMMdd.linecode.code.0001 (linecode = SerialCode, e.g. HS1), code = see <see cref="BoxCode"/>. Item codes that share
         /// the 5 digits (SWA23003-00 / SWA23003-10) share one box numbering per date + line, so names stay unique.
         /// </summary>
         public static ScanResult RecordSubAssyScan(DateTime tanggal, string lineCode, string jobBarcode, string enteredCode,
@@ -97,7 +97,7 @@ namespace LineProductionWPF
                 bool sparePart = count < qtyPerBox || (isSparePart && rowBefore + count >= rowQuantity);
 
                 // 3. The box, saved closed.
-                string prefix = tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + lineCode.Trim() + "." + code + ".";
+                string prefix = tanggal.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + GetSerialCode(con, tx, lineCode) + "." + code + ".";
                 string boxSerial;
                 using (var cmd = Command(con, tx,
                     "INSERT INTO dbo.box_sub_assy (tanggal, map_code, barcode, box_no, serial, qty_per_box, closed_at, spare_part, checker_name, windows_user, machine_name) " +
