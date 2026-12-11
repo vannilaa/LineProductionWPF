@@ -499,7 +499,8 @@ namespace LineProductionWPF
                 BorderThickness = new Thickness(0, 0, lineThickness, 0),
                 Padding = new Thickness(3, 2, 3, 2)
             };
-            // Lot #: label on top, the serial below in 4 lines (261210 / .SG1 / .23002 / .0001) scaled down to fit the cell.
+            // Lot #: label on top, the serial below scaled down to fit the cell:
+            // product 3 lines (B261130 / .E1.27C / .001), Sub Assy 4 lines (261210 / .SG1 / .23002 / .0001) and a bigger size cap.
             var lotStack = new Grid();
             lotStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             lotStack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -513,8 +514,8 @@ namespace LineProductionWPF
                 Margin = new Thickness(0, 2, 0, 0),
                 Child = new TextBlock
                 {
-                    Text = boxSerial.Length > 0 ? FormatLot(boxSerial) : "-",
-                    FontSize = 18,   // upper limit: the Viewbox only scales it down to the cell (DownOnly)
+                    Text = boxSerial.Length > 0 ? FormatLot(boxSerial, subAssy) : "-",
+                    FontSize = subAssy ? 18 : 14,   // upper limit: the Viewbox only scales it down to the cell (DownOnly)
                     FontWeight = FontWeights.Bold,
                     TextWrapping = TextWrapping.NoWrap
                 }
@@ -952,13 +953,15 @@ namespace LineProductionWPF
             }
         }
 
-        /// <summary>261210.SG1.23002.0001 → "261210\n.SG1\n.23002\n.0001" (date / line code / barcode / box number, one line each).
+        /// <summary>Product box: B261130.E1.27C.001 → "B261130\n.E1.27C\n.001" (date / line code + barcode / box number).
+        /// Sub Assy box: 261210.SG1.23002.0001 → "261210\n.SG1\n.23002\n.0001" (one line per part, so the text can be bigger).
         /// A serial with fewer than 3 parts is printed as it is.</summary>
-        internal static string FormatLot(string boxSerial)
+        internal static string FormatLot(string boxSerial, bool subAssy)
         {
             string[] parts = boxSerial.Split('.');
             if (parts.Length < 3) return boxSerial;
-            return string.Join("\n.", parts);
+            if (subAssy) return string.Join("\n.", parts);
+            return parts[0] + "\n." + string.Join(".", parts, 1, parts.Length - 2) + "\n." + parts[^1];
         }
     }
 }
