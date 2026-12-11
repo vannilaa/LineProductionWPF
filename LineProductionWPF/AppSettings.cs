@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using Sungwoo.Connection;
 
 namespace LineProductionWPF
 {
@@ -14,7 +15,7 @@ namespace LineProductionWPF
     /// <summary>
     /// Settings of this PC, changed in the Pengaturan (gear) window and saved to
     /// %LocalAppData%\LineProductionWPF\settings.json (next to kanban_pauses.json).
-    /// Not in db.ini, because db.ini is shared with DailyScheduler.
+    /// The database connection is not here: it is shared with DailyScheduler (DbConnectionStore).
     /// </summary>
     public sealed class AppSettings
     {
@@ -31,6 +32,24 @@ namespace LineProductionWPF
         public int ContainerCount { get; set; } = 1;
         /// <summary>map_code of panel 2, 3, ... ("" = nothing picked yet). Panel 1 is the line in LastLineCode.</summary>
         public System.Collections.Generic.List<string> ContainerLines { get; set; } = new();
+
+        // ---- Box label / website ----
+        /// <summary>Company name in the footer of the box label.</summary>
+        public string CompanyName { get; set; } = "";
+        /// <summary>Production website address. Empty = the built-in default.</summary>
+        public string WebUrl { get; set; } = "";
+
+        /// <summary>Copies "Company=" and "WebUrl=" from an old db.ini into empty settings, so db.ini can be deleted.</summary>
+        public static void ImportOldIni()
+        {
+            AppSettings st = Current;
+            string company = st.CompanyName.Length == 0 ? DbConnectionStore.ReadOldIni("Company") ?? "" : "";
+            string url = st.WebUrl.Length == 0 ? DbConnectionStore.ReadOldIni("WebUrl") ?? "" : "";
+            if (company.Length == 0 && url.Length == 0) return;
+            if (company.Length > 0) st.CompanyName = company;
+            if (url.Length > 0) st.WebUrl = url;
+            if (Save() is { } error) AppLog.Error("AppSettings.ImportOldIni", new IOException(error));
+        }
 
         // ---- Box label printer ----
         /// <summary>Printer for box labels. Empty = the Windows default printer.</summary>

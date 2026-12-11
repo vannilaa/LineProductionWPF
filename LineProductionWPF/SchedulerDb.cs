@@ -1,76 +1,20 @@
-using System.IO;
-using System.Text;
 using Microsoft.Data.SqlClient;
+using Sungwoo.Connection;
 
 namespace LineProductionWPF
 {
     /// <summary>
     /// Access to the DailyScheduler database: reads schedules and records production sticker scans.
-    /// Uses the same db.ini as DailyScheduler (put it next to the .exe).
+    /// Uses the same connection settings as DailyScheduler (Connection.Shared in that repository).
     /// Split by topic into partial files:
     /// SchedulerDb.cs (connection, settings, shared helpers), SchedulerDb.Schedule.cs (lines, jobs, revisions),
     /// SchedulerDb.Scans.cs (sticker + manual scans), SchedulerDb.Boxes.cs (boxes, labels, reprints).
     /// </summary>
     public static partial class SchedulerDb
     {
-        private static string? _connectionString;
+        private static string ConnectionString => DbConnectionStore.ConnectionString("LineProductionWPF");
 
-        public static string SettingsPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "db.ini");
-
-        private static string ConnectionString
-        {
-            get
-            {
-                if (_connectionString != null) return _connectionString;
-
-                string path = SettingsPath;
-                if (!File.Exists(path))
-                    throw new InvalidOperationException("File db.ini tidak ditemukan di:\n" + path +
-                        "\n\nSalin db.ini dari DailyScheduler (atau db.ini.example) ke folder aplikasi ini.");
-
-                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (string raw in File.ReadAllLines(path))
-                {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
-                }
-
-                values.TryGetValue("Server", out string? server);
-                values.TryGetValue("Database", out string? database);
-                values.TryGetValue("User", out string? user);
-                values.TryGetValue("Password", out string? password);
-
-                if (string.IsNullOrEmpty(server))
-                    throw new InvalidOperationException("Isi \"Server=\" di db.ini:\n" + path);
-
-                var builder = new SqlConnectionStringBuilder
-                {
-                    DataSource = server,
-                    InitialCatalog = string.IsNullOrEmpty(database) ? "DailyScheduler" : database,
-                    ConnectTimeout = 8,
-                    TrustServerCertificate = true,
-                    Encrypt = false,
-                    ApplicationName = "LineProductionWPF"
-                };
-                if (string.IsNullOrEmpty(user))
-                {
-                    builder.IntegratedSecurity = true;
-                }
-                else
-                {
-                    builder.UserID = user;
-                    builder.Password = password ?? "";
-                }
-
-                _connectionString = builder.ConnectionString;
-                return _connectionString;
-            }
-        }
-
-        /// <summary>Address of the production website (page without the filter). Optional "WebUrl=" in db.ini overrides it.</summary>
+        /// <summary>Address of the production website (page without the filter). AppSettings.WebUrl overrides it.</summary>
         private const string DefaultWebUrl = "http://192.168.1.194:8080/swi/pages/bpbj/production-all-lines.php";
 
         /// <summary>
@@ -79,38 +23,16 @@ namespace LineProductionWPF
         /// </summary>
         public static string BuildWebUrl(KanbanLine line)
         {
-            string baseUrl = ReadSetting("WebUrl") ?? DefaultWebUrl;
+            string baseUrl = AppSettings.Current.WebUrl is { Length: > 0 } url ? url : DefaultWebUrl;
             string filter = string.IsNullOrWhiteSpace(line.OldName) ? line.Name : line.OldName;
             return baseUrl + "?filter_line=" + System.Net.WebUtility.UrlEncode(filter);
         }
 
         /// <summary>
-        /// Company name printed in the footer of the box label: "Company=" in db.ini, e.g. Company=PT. SUNGWOO INDONESIA.
-        /// Missing: the footer stays empty (so a forgotten line is easy to notice on the first label).
+        /// Company name printed in the footer of the box label, set in Pengaturan.
+        /// Missing: the footer stays empty (so a forgotten name is easy to notice on the first label).
         /// </summary>
-        public static string CompanyName => ReadSetting("Company") ?? "";
-
-        /// <summary>The value of "Key=value" in db.ini (key not case sensitive, last one wins), or null when missing/empty.</summary>
-        private static string? ReadSetting(string key)
-        {
-            string? value = null;
-            try
-            {
-                if (File.Exists(SettingsPath))
-                    foreach (string raw in File.ReadAllLines(SettingsPath))
-                    {
-                        string t = raw.Trim();
-                        int eq = t.IndexOf('=');
-                        if (eq > 0 && t.Length > eq + 1 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
-                            value = t.Substring(eq + 1).Trim();
-                    }
-            }
-            catch (IOException ex)
-            {
-                AppLog.Error("ReadSetting " + key, ex);
-            }
-            return string.IsNullOrEmpty(value) ? null : value;
-        }
+        public static string CompanyName => AppSettings.Current.CompanyName;
 
         /// <summary>
         /// Loads the work calendar saved in DailyScheduler (gear button, table dbo.app_setting key 'work_calendar', sql/012

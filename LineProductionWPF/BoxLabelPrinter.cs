@@ -582,7 +582,7 @@ namespace LineProductionWPF
             };
             mfgBorder.Child = new TextBlock
             {
-                Text = SchedulerDb.CompanyName,   // "Company=" in db.ini
+                Text = SchedulerDb.CompanyName,   // set in Pengaturan
                 FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
