@@ -4,7 +4,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Sungwoo.Connection;
 
 namespace LineProductionWPF
 {
@@ -12,7 +11,6 @@ namespace LineProductionWPF
     /// Pengaturan (gear button on the dashboard), saved per PC in AppSettings:
     ///  - Checker: today's checker of the line on the dashboard, printed on every box label and saved in box_print_job / box.checker_name.
     ///  - Printer label box: which printer prints the box labels (empty = Windows default), with its status.
-    ///  - Database: connection window shared with DailyScheduler; company name for the box label footer.
     ///  - ESP (COM): port, baud, line ending, connect automatically when the app starts. Used by the Log Serial / COM tab.
     /// </summary>
     public sealed class SettingsWindow : Window
@@ -23,7 +21,6 @@ namespace LineProductionWPF
         private readonly KanbanLine? _line;   // the line on the dashboard: the Checker field is for this line
         private readonly string _role;         // "Checker", or "Operator" on a Sub Assy line
         private readonly TextBox _txtChecker = new TextBox { FontSize = 16, MaxLength = 100, Margin = new Thickness(0, 4, 0, 2) };
-        private readonly TextBox _txtCompany = new TextBox { FontSize = 14, MaxLength = 100, Margin = new Thickness(0, 4, 0, 2) };
         private readonly ComboBox _cbPrinter = new ComboBox { FontSize = 14, MinWidth = 260 };
         private readonly TextBlock _txtPrinterStatus = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
         private readonly ComboBox _cbPort = new ComboBox { FontSize = 14, Width = 110 };
@@ -91,20 +88,6 @@ namespace LineProductionWPF
             };
             _cbPrinter.SelectionChanged += (s, e) => ShowPrinterStatus();
             LoadPrinters(st.PrinterName);
-
-            root.Children.Add(new TextBlock { Text = "Nama perusahaan (footer label box):", Margin = new Thickness(0, 8, 0, 0) });
-            root.Children.Add(_txtCompany);
-            _txtCompany.Text = st.CompanyName;
-
-            // ---- Database ----
-            root.Children.Add(Header("Database"));
-            var btnDatabase = new Button { Content = "Koneksi database...", Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left };
-            btnDatabase.Click += (s, e) =>
-            {
-                if (new DbConnectionWindow("LineProductionWPF") { Owner = this }.ShowDialog() == true)
-                    MessageBox.Show(this, "Koneksi disimpan. Tutup lalu buka aplikasi lagi supaya semua data dimuat ulang.", "Koneksi Database");
-            };
-            root.Children.Add(btnDatabase);
 
             // ---- ESP (COM) ----
             root.Children.Add(Header("ESP (COM)"));
@@ -200,7 +183,6 @@ namespace LineProductionWPF
             AppSettings st = AppSettings.Current;
             if (_line != null) st.SetChecker(_line.MapCode, checker, _line.Name, _role == AppSettings.RoleName(true));
             st.PrinterName = SelectedPrinter();
-            st.CompanyName = _txtCompany.Text.Trim();
             st.EspPort = _cbPort.SelectedItem as string ?? "";
             st.EspBaud = _cbBaud.SelectedItem is int b ? b : 115200;
             st.EspLineEnding = Math.Max(0, _cbEnding.SelectedIndex);
