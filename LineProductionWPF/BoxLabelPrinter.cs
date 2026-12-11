@@ -499,7 +499,7 @@ namespace LineProductionWPF
                 BorderThickness = new Thickness(0, 0, lineThickness, 0),
                 Padding = new Thickness(3, 2, 3, 2)
             };
-            // Lot #: label on top, the serial below in 3 lines (B261130 / .12.27C / .001) scaled down to fit the cell.
+            // Lot #: label on top, the serial below in 4 lines (261210 / .SG1 / .23002 / .0001) scaled down to fit the cell.
             var lotStack = new Grid();
             lotStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             lotStack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -514,7 +514,7 @@ namespace LineProductionWPF
                 Child = new TextBlock
                 {
                     Text = boxSerial.Length > 0 ? FormatLot(boxSerial) : "-",
-                    FontSize = 14,
+                    FontSize = 18,   // upper limit: the Viewbox only scales it down to the cell (DownOnly)
                     FontWeight = FontWeights.Bold,
                     TextWrapping = TextWrapping.NoWrap
                 }
@@ -952,13 +952,13 @@ namespace LineProductionWPF
             }
         }
 
-        /// <summary>B261130.12.27C.001 → "B261130\n.12.27C\n.001" (date / map code + barcode / box number).
-        /// A serial that does not have that shape is printed as it is.</summary>
+        /// <summary>261210.SG1.23002.0001 → "261210\n.SG1\n.23002\n.0001" (date / line code / barcode / box number, one line each).
+        /// A serial with fewer than 3 parts is printed as it is.</summary>
         internal static string FormatLot(string boxSerial)
         {
             string[] parts = boxSerial.Split('.');
             if (parts.Length < 3) return boxSerial;
-            return parts[0] + "\n." + string.Join(".", parts, 1, parts.Length - 2) + "\n." + parts[^1];
+            return string.Join("\n.", parts);
         }
     }
 }
