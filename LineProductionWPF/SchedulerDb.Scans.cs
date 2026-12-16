@@ -313,8 +313,10 @@ namespace LineProductionWPF
 
                 // Spare-box carry-over DISABLED for now: a spare-part box is also closed at the end of this ROW, so the
                 // next row of the same barcode starts a fresh box (see ShouldCloseBox).
-                bool closeBox = ShouldCloseBox(scansInBox, qtyPerBox, totalBefore + 1, plannedQuantity,
-                    rowBefore + 1, rowQuantity, isSparePart, out bool sparePart);
+                // Written-off stickers will never be scanned, so they count as done for "the row / job is complete".
+                var (writtenOffTotal, writtenOffRow) = CountWrittenOff(con, tx, tanggal, lineCode, barcode, rowFirstNo, rowLastNo);
+                bool closeBox = ShouldCloseBox(scansInBox, qtyPerBox, totalBefore + 1 + writtenOffTotal, plannedQuantity,
+                    rowBefore + 1 + writtenOffRow, rowQuantity, isSparePart, out bool sparePart);
                 if (closeBox)
                     CloseBox(con, tx, boxId, sparePart, scansInBox, checkerName);
 
@@ -383,6 +385,87 @@ namespace LineProductionWPF
             using var reader = cmd.ExecuteReader();
             reader.Read();
             return (reader.GetInt32(0), reader.GetInt32(1));
+        }
+
+        /// <summary>Written-off stickers of the whole barcode (Total) and inside this row's sticker range (Row).</summary>
+        private static (int Total, int Row) CountWrittenOff(SqlConnection con, SqlTransaction tx, DateTime tanggal,
+            string lineCode, string barcode, int rowFirstNo, int rowLastNo)
+        {
+            using var cmd = Command(con, tx,
+                "SELECT COUNT(*), COUNT(CASE WHEN s.sticker_no >= @firstNo AND s.sticker_no <= @lastNo THEN 1 END) " +
+                "FROM sticker_writeoff w JOIN print_sticker s ON s.id = w.print_sticker_id " +
+                "WHERE s.tanggal = @tanggal AND s.map_code = @lp AND s.barcode = @barcode");
+            AddJobParameters(cmd, tanggal, lineCode, barcode);
+            cmd.Parameters.AddWithValue("@firstNo", rowFirstNo);
+            cmd.Parameters.AddWithValue("@lastNo", rowLastNo);
+            using var reader = cmd.ExecuteReader();
+            reader.Read();
+            return (reader.GetInt32(0), reader.GetInt32(1));
+        }
+
+        /// <summary>
+        /// Closes the open box of a job by hand ("Tutup Box"): used when the job ended and no more scans will come
+        /// (for example the last stickers were written off). Under the same job lock as a scan. A box with fewer scans
+        /// than qty per box becomes a spare-part box, like the last box of a job. Returns the closed box, or null with
+        /// <paramref name="error"/> set (no open box / busy).
+        /// </summary>
+        public static ScanResult? CloseOpenBox(DateTime tanggal, string lineCode, string barcode, string? checkerName, out string? error)
+        {
+            error = null;
+            try
+            {
+                using var con = new SqlConnection(ConnectionString);
+                con.Open();
+                using var tx = con.BeginTransaction();
+                if (!TryLockJob(con, tx, tanggal, lineCode, barcode))
+                {
+                    error = "Sistem sedang sibuk. Coba lagi.";
+                    return null;
+                }
+
+                int boxId, qtyPerBox, scansInBox;
+                using (var cmd = Command(con, tx,
+                    "SELECT TOP (1) b.id, b.qty_per_box, (SELECT COUNT(*) FROM sticker_scan c WHERE c.box_id = b.id) " +
+                    "FROM dbo.box b WHERE b.tanggal = @tanggal AND b.map_code = @lp AND b.barcode = @barcode AND b.closed_at IS NULL " +
+                    "ORDER BY b.box_no DESC"))
+                {
+                    AddJobParameters(cmd, tanggal, lineCode, barcode);
+                    using var r = cmd.ExecuteReader();
+                    if (!r.Read())
+                    {
+                        error = "Tidak ada box yang terbuka.";
+                        return null;
+                    }
+                    boxId = r.GetInt32(0);
+                    qtyPerBox = r.GetInt32(1);
+                    scansInBox = r.GetInt32(2);
+                }
+                if (scansInBox == 0)
+                {
+                    error = "Box yang terbuka masih kosong.";
+                    return null;
+                }
+
+                CloseBox(con, tx, boxId, scansInBox < qtyPerBox, scansInBox, checkerName);
+                int completedBoxes = CountCompletedBoxes(con, tx, tanggal, lineCode, barcode);
+                string boxSerial = GetBoxSerial(con, tx, boxId);
+                tx.Commit();
+                return new ScanResult
+                {
+                    Outcome = ScanOutcome.Saved,
+                    Message = "Box ditutup: " + scansInBox + "/" + qtyPerBox + ".",
+                    CompletedBoxes = completedBoxes,
+                    ScansInOpenBox = 0,
+                    ScansInBox = scansInBox,
+                    BoxSerial = boxSerial
+                };
+            }
+            catch (SqlException ex)
+            {
+                AppLog.Error("Tutup box", ex);
+                error = "Gagal menutup box: " + ex.Message;
+                return null;
+            }
         }
 
         /// <summary>

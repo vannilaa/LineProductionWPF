@@ -494,6 +494,14 @@ namespace LineProductionWPF
                     return;
                 }
 
+                // An open box has no label yet and is still being filled: it must be closed first (scan, or Tutup Box).
+                if (await Task.Run(() => SchedulerDb.IsBoxOpen(qr, _lineId)))
+                {
+                    ShowError("Box \"" + qr + "\" masih terbuka (belum ditutup), jadi belum bisa dicetak. Selesaikan scan box ini atau gunakan Tutup Box.");
+                    _txtQr.Focus();
+                    return;
+                }
+
                 var box = await Task.Run(() => SchedulerDb.LoadBoxForReprint(qr, _lineId));
                 if (box == null)
                 {

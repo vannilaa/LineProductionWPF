@@ -270,6 +270,7 @@ namespace LineProductionWPF
                     if (ReferenceEquals(line, _line) && date == _date)
                     {
                         _jobs = jobs;
+                        UpdateTutupBoxButton();
                         if (snap.HourlyScans != null) _hourlyScans = snap.HourlyScans;
                         if (snap.ScanProducts != null) _scanProducts = snap.ScanProducts;
                         if (snap.Notes != null) _notes = snap.Notes;

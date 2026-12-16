@@ -62,6 +62,20 @@ namespace LineProductionWPF
                 Trial: Convert.ToBoolean(r.GetValue(11)));
         }
 
+        /// <summary>True when this box of the line exists but is not closed yet (dbo.box.closed_at IS NULL).</summary>
+        public static bool IsBoxOpen(string boxSerial, string lineCode)
+        {
+            boxSerial = (boxSerial ?? "").Trim();
+            if (boxSerial.Length == 0) return false;
+            using var con = new SqlConnection(ConnectionString);
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = "SELECT TOP (1) 1 FROM dbo.box WHERE serial = @serial AND map_code = @lp AND closed_at IS NULL";
+            cmd.Parameters.AddWithValue("@serial", boxSerial);
+            cmd.Parameters.AddWithValue("@lp", lineCode);
+            return cmd.ExecuteScalar() != null;
+        }
+
         public static List<ScannedBoxRow> LoadCompletedBoxes(DateTime tanggal, string lineCode)
         {
             var list = new List<ScannedBoxRow>();

@@ -142,14 +142,16 @@ namespace LineProductionWPF
                 if (string.IsNullOrEmpty(box.Serial) || !p.Job.CetakBox) continue;
 
                 string checker = AppSettings.Current.CheckerFor(p.Line.MapCode);
-                var printResult = BoxLabelPrinter.Print(
+                // Built and spooled on a worker thread: the UI (and scanning) stays responsive while the label prints.
+                ClosedBox closed = box;
+                var (printResult, printerUsed) = await BoxLabelPrinter.PrintOnWorkerThread(() => BoxLabelPrinter.Print(
                     customer: p.Job.Customer,
                     model: p.Job.Model,
                     jobNo: p.Job.JobNo,
                     partNumber: LabelPartNumber(p.Job),
                     productName: p.Job.ProductName,
-                    qtyPerBox: box.Qty,
-                    boxSerial: box.Serial,
+                    qtyPerBox: closed.Qty,
+                    boxSerial: closed.Serial,
                     lineName: p.Line.Name,
                     prodDate: p.Date,   // schedule date = box.tanggal, same date a reprint uses (not _date: it changes at midnight)
                     checkerName: checker,
@@ -157,7 +159,7 @@ namespace LineProductionWPF
                     subAssy: p.Job.IsSubAssy,
                     posisiPart: p.Job.PosisiPart,
                     note: p.Job.Note,
-                    sparePart: box.IsSparePart);
+                    sparePart: closed.IsSparePart));
 
                 string status = BoxLabelPrinter.Describe(printResult);
                 bool missing = printResult != BoxLabelPrinter.PrintResult.Printed;
@@ -168,15 +170,15 @@ namespace LineProductionWPF
                 ActivityLog.Add(missing ? "Peringatan" : "Box", "Box " + box.Serial + " ditutup, label: " + status + By(p.Line.MapCode));
 
                 if (missing) System.Media.SystemSounds.Exclamation.Play();
-                else await SaveFirstPrint(box.Serial, p.Line.MapCode, checker, report);
+                else await SaveFirstPrint(box.Serial, p.Line.MapCode, checker, printerUsed, report);
             }
             return report;
         }
 
         // Printed: save it (first print -> box_print_job with reprint_reason NULL). A skipped print saves nothing.
-        private async Task SaveFirstPrint(string serial, string lineCode, string checker, LabelPrintReport report)
+        private async Task SaveFirstPrint(string serial, string lineCode, string checker, string? printerUsed, LabelPrintReport report)
         {
-            string printer = BoxLabelPrinter.LastPrinterName ?? "";
+            string printer = printerUsed ?? "";
             try
             {
                 await Task.Run(() => SchedulerDb.RecordBoxPrint(serial, lineCode, checker, printer, null, null));

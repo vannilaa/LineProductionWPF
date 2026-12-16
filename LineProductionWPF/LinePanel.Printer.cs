@@ -72,6 +72,66 @@ namespace LineProductionWPF
                 _terimaBoxRows.Add(row);
         }
 
+        /// <summary>
+        /// A job whose rows are all finished (scanned + written off) but whose last box is still open: the box would
+        /// normally close on the last scan, which does not come when the last stickers were written off. Not for Sub Assy.
+        /// </summary>
+        private KanbanJob? FindJobWithOpenBox() =>
+            _jobs.FirstOrDefault(j => !j.IsSubAssy && j.OpenBoxScans > 0 &&
+                                      _jobs.Where(x => x.Barcode == j.Barcode).All(x => x.IsComplete));
+
+        private void UpdateTutupBoxButton() =>
+            btnTutupBox.Visibility = !_subAssyView && FindJobWithOpenBox() != null ? Visibility.Visible : Visibility.Collapsed;
+
+        private async void btnTutupBox_Click(object sender, RoutedEventArgs e)
+        {
+            var job = FindJobWithOpenBox();
+            var line = _line;
+            if (job == null || line == null) return;
+            if (_scanBusy || _scanQueue.Count > 0)
+            {
+                txtStatus.Text = "Tunggu scan yang sedang diproses selesai.";
+                return;
+            }
+
+            _pickerOpen = true;
+            try
+            {
+                if (MessageBox.Show("Tutup box yang masih terbuka untuk " + job.PartNumber + " (" + job.OpenBoxScans + " item) dan cetak labelnya?",
+                        "Tutup Box", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+
+                var date = _date;
+                string checker = AppSettings.Current.CheckerFor(line.MapCode);
+                ScanResult? result = await Task.Run(() =>
+                    SchedulerDb.CloseOpenBox(date, line.MapCode, job.Barcode, checker, out string? error) ?? new ScanResult
+                    {
+                        Outcome = ScanOutcome.Error,
+                        Message = error ?? "Gagal menutup box."
+                    });
+                if (!result.Saved)
+                {
+                    txtStatus.Text = result.Message;
+                    System.Media.SystemSounds.Beep.Play();
+                    return;
+                }
+
+                _scanVersion++;
+                ActivityLog.Add("Box", "Box " + result.BoxSerial + " ditutup manual (" + result.ScansInBox + "/" + job.QtyPerBox + ")" + By(line.MapCode));
+                var pending = new PendingScan(line, job, date, "");
+                var closed = new List<ClosedBox> { new ClosedBox(result.BoxSerial, result.ScansInBox, result.ScansInBox < job.QtyPerBox || job.IsSparePart) };
+                LabelPrintReport labels = await PrintClosedBoxLabels(pending, closed);
+                AddTerimaBoxRows(job, closed, labels, checker);
+                txtStatus.Text = result.Message + (labels.LabelMissing ? "  —  Label TIDAK tercetak (" + labels.LastStatus + "). Cetak lewat Cetak Ulang." : "");
+                _lastRead = DateTime.MinValue;
+            }
+            finally
+            {
+                _pickerOpen = false;
+                FocusScan();
+            }
+        }
+
         private void btnCetakUlang_Click(object sender, RoutedEventArgs e)
         {
             if (_line == null)

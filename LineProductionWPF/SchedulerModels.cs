@@ -41,7 +41,8 @@ namespace LineProductionWPF
         public string Note { get; set; } = "";         // product_sub_assy.note (Sub Assy only), shown under the item name in the header
         public bool IsSubAssy { get; set; }            // from product_sub_assy: PartNumber = item code, ProductName = item name
 
-        public bool IsComplete => Jumlah > 0 && Discan >= Jumlah;
+        public int Dihapus { get; set; }         // written-off stickers in this row's range: they will never be scanned, so they count as done
+        public bool IsComplete => Jumlah > 0 && Discan + Dihapus >= Jumlah;
 
         // SAME BARCODE IN MORE THAN ONE ROW of the schedule: the sticker numbers of THIS row (see LoadJobs).
         public int FirstNo { get; set; } = 1;

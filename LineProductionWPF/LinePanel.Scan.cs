@@ -94,7 +94,17 @@ namespace LineProductionWPF
         private void ProcessScan(string code)
         {
             code = code.Trim();
-            if (code.Length == 0 || _current == null || _line == null) return;
+            if (code.Length == 0 || _line == null) return;
+            if (_current == null)
+            {
+                // No running job (no schedule yet, or every job is finished): say so instead of ignoring the scan.
+                const string noJob = "PERINGATAN: Tidak ada job yang berjalan, scan tidak disimpan.";
+                txtStatus.Text = noJob;
+                ActivityLog.Add("Ditolak", code + ": " + noJob + By(_line.MapCode));
+                ShowScanPopup(noJob, code, ScanOutcome.NotFound);
+                System.Media.SystemSounds.Beep.Play();
+                return;
+            }
 
             // Sub Assy: "[map_code];[item_code]". The line must be this one; the rest of the scan path sees the item code only.
             if (_current.IsSubAssy && SchedulerDb.TryParseLineScan(code, out string scanLine, out string scanItem))

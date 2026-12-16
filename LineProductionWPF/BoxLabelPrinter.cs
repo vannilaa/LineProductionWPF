@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Printing;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -79,6 +81,7 @@ namespace LineProductionWPF
             string posisiPart = "",
             string note = "")
         {
+            Monitor.Enter(PrintLock);   // one label at a time, whichever thread prints (released in finally)
             LastPrinterName = null;
             try
             {
@@ -198,6 +201,42 @@ namespace LineProductionWPF
                 AppLog.Error("BoxLabelPrinter.Print", ex);
                 return PrintResult.Failed;
             }
+            finally
+            {
+                Monitor.Exit(PrintLock);
+            }
+        }
+
+        private static readonly object PrintLock = new object();
+
+        /// <summary>
+        /// Runs a print (a call to <see cref="Print"/> with askOnPaperMismatch false) on its own STA thread, so building the
+        /// label and spooling it never blocks the UI thread (scanning goes on). Prints are serialized by PrintLock.
+        /// Returns the result and the printer that was used.
+        /// </summary>
+        public static Task<(PrintResult Result, string? Printer)> PrintOnWorkerThread(Func<PrintResult> print)
+        {
+            var done = new TaskCompletionSource<(PrintResult, string?)>();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    lock (PrintLock)   // keep LastPrinterName of THIS print (Monitor is re-entrant inside Print)
+                    {
+                        PrintResult result = print();
+                        done.SetResult((result, LastPrinterName));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("BoxLabelPrinter.PrintOnWorkerThread", ex);
+                    done.SetResult((PrintResult.Failed, null));
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            return done.Task;
         }
 
         private static bool IsReady(PrintQueue queue)

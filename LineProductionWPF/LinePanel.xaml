@@ -366,6 +366,11 @@
                         <Button x:Name="btnCetakUlang" Content="Cetak Ulang" Style="{StaticResource HeaderButton}"
                             HorizontalAlignment="Right"
                             Click="btnCetakUlang_Click"/>
+                        <!-- Shown only when a job is finished but its last box is still open (see UpdateTutupBoxButton) -->
+                        <Button x:Name="btnTutupBox" Content="Tutup Box" Style="{StaticResource HeaderButton}"
+                            HorizontalAlignment="Right" Visibility="Collapsed"
+                            ToolTip="Tutup box yang masih terbuka dan cetak labelnya"
+                            Click="btnTutupBox_Click"/>
                         <!-- Sub Assy: Catatan/Kendala is moved under Cetak Ulang (ApplySubAssyHeader) -->
                         <Button x:Name="btnSettingsSub" Content="&#x2699; Pengaturan" Style="{StaticResource HeaderButton}"
                             Visibility="Collapsed" Click="btnSettings_Click"/>

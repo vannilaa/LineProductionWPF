@@ -202,6 +202,10 @@ namespace LineProductionWPF
         private void btnSimulate_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out int slot)) return;
+            // A simulated press goes through the normal path: it saves real scans, boxes and labels.
+            if (MessageBox.Show("Simulasi ini berjalan seperti tombol ESP sungguhan: scan, box, dan label akan dibuat dan disimpan di database.\n\nLanjutkan?",
+                    "Simulasi ESP", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
             if (slot == 0) { SimulateButton(_simulatedSlot, repeatCounter: true); return; }   // same press again
             _simulatedSlot = slot;
             SimulateButton(slot);

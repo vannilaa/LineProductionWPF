@@ -93,7 +93,7 @@ namespace LineProductionWPF
                 "       (SELECT TOP (1) b.serial FROM dbo.box b WHERE b.tanggal = it.tanggal AND b.map_code = it.map_code " +
                 "          AND b.barcode = it.barcode AND b.closed_at IS NULL ORDER BY b.box_no DESC), " +
                 "       it.version, COALESCE(p.model, sa.model), it.added_at, it.start_time, COALESCE(p.product_name, sa.item_name), ISNULL(p.qr_model_part_number, 0), it.cetak_box, it.is_spare_part, " +
-                "       CAST(CASE WHEN sa.item_code IS NULL THEN 0 ELSE 1 END AS BIT), sa.note " +
+                "       CAST(CASE WHEN sa.item_code IS NULL THEN 0 ELSE 1 END AS BIT), sa.note, ISNULL(wo.cnt, 0) " +
                 "FROM items it " +
                 "LEFT JOIN product p ON p.barcode = it.barcode " +
                 SubAssyApply("it.barcode") +
@@ -103,6 +103,11 @@ namespace LineProductionWPF
                 "             WHERE ps.tanggal = it.tanggal AND ps.map_code = it.map_code AND ps.barcode = it.barcode " +
                 "               AND ps.sticker_no > it.first_off " +
                 "               AND (ps.sticker_no <= it.first_off + it.jumlah OR it.occurrence = it.same_rows)) sc " +
+                "OUTER APPLY (SELECT COUNT(w.print_sticker_id) AS cnt " +
+                "             FROM print_sticker ps JOIN sticker_writeoff w ON w.print_sticker_id = ps.id " +
+                "             WHERE ps.tanggal = it.tanggal AND ps.map_code = it.map_code AND ps.barcode = it.barcode " +
+                "               AND ps.sticker_no > it.first_off " +
+                "               AND (ps.sticker_no <= it.first_off + it.jumlah OR it.occurrence = it.same_rows)) wo " +
                 "ORDER BY it.urutan";
             cmd.Parameters.Add("@tanggal", System.Data.SqlDbType.Date).Value = tanggal.Date;
             cmd.Parameters.AddWithValue("@lp", lineCode);
@@ -147,7 +152,8 @@ namespace LineProductionWPF
                     CetakBox = Convert.ToBoolean(r.GetValue(27)),
                     IsSparePart = Convert.ToBoolean(r.GetValue(28)),
                     IsSubAssy = r.GetBoolean(29),
-                    Note = r.IsDBNull(30) ? "" : r.GetString(30).Trim()
+                    Note = r.IsDBNull(30) ? "" : r.GetString(30).Trim(),
+                    Dihapus = r.GetInt32(31)
                 });
             }
             return list;
